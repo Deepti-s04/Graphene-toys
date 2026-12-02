@@ -1,0 +1,92 @@
+import "server-only";
+import { z } from "zod";
+
+/**
+ * Server environment, validated with Zod (RFC §8.1, Appendix B).
+ *
+ * Core variables (database, auth) are required. Provider credentials are optional
+ * until each integration goes live; their adapters call `requireEnv()` and fail
+ * with a clear message when a needed value is missing.
+ *
+ * Never import this from a Client Component; secrets must not reach the browser.
+ */
+
+const optionalString = z.string().min(1).optional();
+const optionalUrl = z.url().optional();
+
+const serverEnvSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+
+  // Database: Neon pooled URL for runtime; direct URL for migrations (prisma7.config.ts).
+  DATABASE_URL: z.url(),
+  DIRECT_URL: optionalUrl,
+
+  // Better Auth
+  BETTER_AUTH_SECRET: z.string().min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
+  BETTER_AUTH_URL: z.url(),
+
+  // Upstash Redis: rate limits and optional shared cache only, never source of truth.
+  UPSTASH_REDIS_REST_URL: optionalUrl,
+  UPSTASH_REDIS_REST_TOKEN: optionalString,
+
+  // Inngest: not needed for the local Inngest Dev Server.
+  INNGEST_EVENT_KEY: optionalString,
+  INNGEST_SIGNING_KEY: optionalString,
+
+  // Razorpay
+  RAZORPAY_KEY_ID: optionalString,
+  RAZORPAY_KEY_SECRET: optionalString,
+  RAZORPAY_WEBHOOK_SECRET: optionalString,
+
+  // Delhivery B2C
+  DELHIVERY_API_TOKEN: optionalString,
+  DELHIVERY_BASE_URL: optionalUrl,
+  DELHIVERY_WEBHOOK_HEADER_NAME: optionalString,
+  DELHIVERY_WEBHOOK_HEADER_VALUE: optionalString,
+  DELHIVERY_PICKUP_LOCATION_NAME: optionalString,
+});
+
+export type ServerEnv = z.infer<typeof serverEnvSchema>;
+
+let cached: ServerEnv | undefined;
+
+/** Validated server environment. Parsed once, on first use. */
+export function getEnv(): ServerEnv {
+  if (cached) return cached;
+
+  // Treat empty strings (`KEY=` in .env files) as unset.
+  const raw = Object.fromEntries(
+    Object.entries(process.env).filter(([, value]) => value !== ""),
+  );
+
+  const result = serverEnvSchema.safeParse(raw);
+  if (!result.success) {
+    const issues = result.error.issues
+      .map((issue) => `  - ${issue.path.join(".")}: ${issue.message}`)
+      .join("\n");
+    throw new Error(
+      `Invalid environment configuration:\n${issues}\nSee .env.example for the expected variables.`,
+    );
+  }
+
+  cached = result.data;
+  return cached;
+}
+
+/**
+ * Returns the named variables, throwing if any are missing.
+ * Use in provider adapters so an unconfigured integration fails loudly when used,
+ * not at app start-up.
+ */
+export function requireEnv<const K extends keyof ServerEnv>(
+  ...keys: K[]
+): { [P in K]-?: NonNullable<ServerEnv[P]> } {
+  const env = getEnv();
+  const missing = keys.filter((key) => env[key] === undefined);
+  if (missing.length > 0) {
+    throw new Error(`Missing required environment variables: ${missing.join(", ")}`);
+  }
+  return Object.fromEntries(keys.map((key) => [key, env[key]])) as {
+    [P in K]-?: NonNullable<ServerEnv[P]>;
+  };
+}
