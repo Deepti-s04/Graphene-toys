@@ -12,7 +12,9 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
+    "db:seed": "prisma db seed --config prisma7.config.ts",
     "db:studio": "prisma studio",
+    "test:db": "node --test tests/integration/database-schema.test.mjs",
     "inngest:dev": "npx --yes inngest-cli@latest dev -u http://localhost:3000/api/inngest"
   },
   "dependencies": {

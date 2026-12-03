@@ -1,6 +1,11 @@
-// GrapheneToy database schema. See RFC §7 for the full logical model.
-// Domain models (catalog, inventory, orders, payments, shipping, outbox) are added
-// in later milestones. Money fields will be integer paise (RFC §6.5).
+// GrapheneToy database schema (TSE-DB-001 / RFC TSE-SD-001 §7).
+//
+// Conventions:
+// - Monetary values are integer paise (Int) + ISO currency code. Never floats.
+// - Order items and delivery addresses store immutable snapshots at checkout.
+// - OrderStatus, PaymentStatus and ShipmentStatus are independent state machines.
+// - Better Auth owns User, Session, Account and Verification (role is managed via
+//   Better Auth's admin plugin as "customer" | "admin").
 
 generator client {
   provider = "prisma-client"
@@ -11,29 +16,158 @@ datasource db {
   provider = "postgresql"
 }
 
-// ---------------------------------------------------------------------------
-// Better Auth: owned by Better Auth (RFC §5.2, §7.1). Do not add a competing
-// password/session system. Field names must match Better Auth's schema, plus the
-// fields its admin plugin adds (role, banned*, impersonatedBy).
-// ---------------------------------------------------------------------------
+// ===========================================================================
+// Enumerations
+// ===========================================================================
+
+enum ProductStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum CartStatus {
+  ACTIVE
+  CHECKED_OUT
+  ABANDONED
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  PROCESSING
+  READY_TO_SHIP
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  RETURN_REQUESTED
+  RETURNED
+}
+
+enum PaymentProvider {
+  RAZORPAY
+}
+
+enum PaymentStatus {
+  PENDING
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSED
+  FAILED
+  CANCELLED
+}
+
+enum ReservationStatus {
+  ACTIVE
+  COMMITTED
+  RELEASED
+}
+
+enum ShipmentProvider {
+  DELHIVERY
+}
+
+enum ShipmentStatus {
+  CREATED
+  MANIFESTED
+  PICKUP_SCHEDULED
+  PICKED_UP
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  DELIVERY_ATTEMPTED
+  EXCEPTION
+  NDR
+  RTO_INITIATED
+  RTO_IN_TRANSIT
+  RTO_DELIVERED
+  CANCELLED
+  UNKNOWN
+}
+
+enum PickupRequestStatus {
+  REQUESTED
+  SCHEDULED
+  PICKED_UP
+  COMPLETED
+  FAILED
+  CANCELLED
+  UNKNOWN
+}
+
+enum WebhookProcessingStatus {
+  RECEIVED
+  ACCEPTED
+  PROCESSING
+  PROCESSED
+  DUPLICATE
+  REJECTED
+  FAILED
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  FAILED
+  SUPPRESSED
+}
+
+enum OutboxStatus {
+  PENDING
+  DISPATCHED
+  PROCESSED
+  FAILED
+}
+
+// ===========================================================================
+// 1. Identity and Customers (Better Auth + Customer Extensions)
+// ===========================================================================
 
 model User {
-  id            String    @id
+  id            String   @id
   name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false)
+  email         String   @unique
+  emailVerified Boolean  @default(false)
   image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  // admin plugin: role is server-managed and never accepted from sign-up input.
+  // Better Auth admin plugin: server-managed string role ("customer" | "admin").
   role       String?   @default("customer")
   banned     Boolean?  @default(false)
   banReason  String?
   banExpires DateTime?
 
-  sessions Session[]
-  accounts Account[]
+  // Better Auth phone-number plugin. Phone-only sign-ups get a temporary, unverified
+  // email instead (see src/lib/auth.ts) and set these once the OTP is verified.
+  phoneNumber         String?  @unique
+  phoneNumberVerified Boolean?
+
+  sessions              Session[]
+  accounts              Account[]
+  customerProfile       CustomerProfile?
+  addresses             Address[]
+  cart                  Cart?
+  orders                Order[]
+  inventoryMovements    InventoryMovement[]
+  requestedRefunds      Refund[]
+  createdPickupRequests PickupRequest[]
+  notifications         Notification[]
+  auditLogs             AuditLog[]
 
   @@map("user")
 }
@@ -86,4 +220,509 @@ model Verification {
 
   @@index([identifier])
   @@map("verification")
+}
+
+model CustomerProfile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  phone       String?
+  preferences Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Address {
+  id            String   @id @default(cuid())
+  userId        String
+  label         String?
+  recipientName String
+  phone         String
+  addressLine1  String
+  addressLine2  String?
+  landmark      String?
+  city          String
+  state         String
+  pincode       String
+  countryCode   String   @default("IN")
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isDefault])
+}
+
+// ===========================================================================
+// 2. Catalog
+// ===========================================================================
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  parentId    String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children Category[] @relation("CategoryTree")
+  products Product[]
+
+  @@index([parentId, isActive, sortOrder])
+}
+
+model Brand {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  logoUrl   String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products Product[]
+}
+
+model Product {
+  id               String        @id @default(cuid())
+  name             String
+  slug             String        @unique
+  description      String
+  shortDescription String?
+  categoryId       String
+  brandId          String?
+  ageMin           Int?
+  ageMax           Int?
+  highlights       Json?
+  status           ProductStatus @default(DRAFT)
+  publishedAt      DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  category Category         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  brand    Brand?           @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  variants ProductVariant[]
+  images   ProductImage[]
+
+  @@index([status, categoryId])
+  @@index([status, brandId])
+  @@index([createdAt])
+}
+
+model ProductVariant {
+  id                String   @id @default(cuid())
+  productId         String
+  sku               String   @unique
+  barcode           String?
+  name              String?
+  attributes        Json?
+  mrpPaise          Int
+  sellingPricePaise Int
+  currency          String   @default("INR")
+  taxClass          String?
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  product               Product                @relation(fields: [productId], references: [id], onDelete: Restrict)
+  inventory             Inventory?
+  images                ProductImage[]
+  cartItems             CartItem[]
+  orderItems            OrderItem[]
+  inventoryReservations InventoryReservation[]
+  inventoryMovements    InventoryMovement[]
+
+  @@index([productId])
+}
+
+model ProductImage {
+  id        String   @id @default(cuid())
+  productId String
+  variantId String?
+  imageUrl  String
+  publicId  String?
+  altText   String?
+  sortOrder Int      @default(0)
+  width     Int?
+  height    Int?
+  createdAt DateTime @default(now())
+
+  product Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@index([productId, sortOrder])
+  @@index([variantId, sortOrder])
+}
+
+// ===========================================================================
+// 3. Inventory
+// ===========================================================================
+
+model Inventory {
+  id        String   @id @default(cuid())
+  variantId String   @unique
+  onHand    Int      @default(0)
+  reserved  Int      @default(0)
+  version   Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+}
+
+model InventoryReservation {
+  id          String            @id @default(cuid())
+  orderId     String
+  variantId   String
+  quantity    Int
+  status      ReservationStatus @default(ACTIVE)
+  expiresAt   DateTime
+  committedAt DateTime?
+  releasedAt  DateTime?
+  createdAt   DateTime          @default(now())
+
+  order   Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, variantId])
+  @@index([status, expiresAt])
+  @@index([variantId])
+}
+
+model InventoryMovement {
+  id            String   @id @default(cuid())
+  variantId     String
+  delta         Int
+  reason        String
+  actorId       String?
+  referenceType String?
+  referenceId   String?
+  notes         String?
+  createdAt     DateTime @default(now())
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  actor   User?          @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([variantId, createdAt])
+  @@index([referenceType, referenceId])
+}
+
+// ===========================================================================
+// 4. Cart (Authenticated customer cart; guest cart deferred)
+// ===========================================================================
+
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String     @unique
+  status    CartStatus @default(ACTIVE)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  variantId String
+  quantity  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cart    Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+
+  @@unique([cartId, variantId])
+  @@index([variantId])
+}
+
+// ===========================================================================
+// 5. Orders and Payments
+// ===========================================================================
+
+model Order {
+  id                      String      @id @default(cuid())
+  orderNumber             String      @unique
+  userId                  String
+  status                  OrderStatus @default(PENDING_PAYMENT)
+  subtotalPaise           Int
+  discountPaise           Int         @default(0)
+  shippingPaise           Int         @default(0)
+  taxPaise                Int         @default(0)
+  totalPaise              Int
+  currency                String      @default("INR")
+  deliveryAddressSnapshot Json
+  shippingQuoteSnapshot   Json?
+  couponCodeSnapshot      String?
+  idempotencyKey          String?
+  customerNote            String?
+  createdAt               DateTime    @default(now())
+  updatedAt               DateTime    @updatedAt
+
+  user                  User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items                 OrderItem[]
+  paymentAttempts       PaymentAttempt[]
+  inventoryReservations InventoryReservation[]
+  shipments             Shipment[]
+  notifications         Notification[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model OrderItem {
+  id                  String   @id @default(cuid())
+  orderId             String
+  variantId           String
+  productNameSnapshot String
+  variantNameSnapshot String?
+  skuSnapshot         String
+  unitPricePaise      Int
+  quantity            Int
+  taxClassSnapshot    String?
+  taxPaise            Int
+  lineTotalPaise      Int
+  createdAt           DateTime @default(now())
+
+  order   Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([variantId])
+}
+
+model PaymentAttempt {
+  id                String          @id @default(cuid())
+  orderId           String
+  provider          PaymentProvider @default(RAZORPAY)
+  providerOrderId   String?
+  providerPaymentId String?
+  amountPaise       Int
+  currency          String          @default("INR")
+  status            PaymentStatus   @default(PENDING)
+  failureCode       String?
+  failureMessage    String?
+  capturedAt        DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  refunds Refund[]
+
+  @@unique([provider, providerOrderId])
+  @@unique([provider, providerPaymentId])
+  @@index([orderId, createdAt])
+}
+
+model Refund {
+  id                String       @id @default(cuid())
+  paymentAttemptId  String
+  providerRefundId  String?      @unique
+  amountPaise       Int
+  reason            String?
+  status            RefundStatus @default(PENDING)
+  requestedByUserId String?
+  processedAt       DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  paymentAttempt PaymentAttempt @relation(fields: [paymentAttemptId], references: [id], onDelete: Restrict)
+  requestedBy    User?          @relation(fields: [requestedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([paymentAttemptId])
+  @@index([requestedByUserId])
+}
+
+model WebhookEvent {
+  id               String                  @id @default(cuid())
+  provider         PaymentProvider
+  providerEventId  String
+  eventType        String
+  signatureValid   Boolean
+  processingStatus WebhookProcessingStatus @default(RECEIVED)
+  payloadReference String?
+  receivedAt       DateTime                @default(now())
+  processedAt      DateTime?
+  lastErrorCode    String?
+
+  @@unique([provider, providerEventId])
+  @@index([processingStatus, receivedAt])
+}
+
+// ===========================================================================
+// 6. Delhivery Shipping and Tracking
+// ===========================================================================
+
+model Shipment {
+  id                 String           @id @default(cuid())
+  orderId            String
+  provider           ShipmentProvider @default(DELHIVERY)
+  providerShipmentId String?
+  providerReference  String
+  awbNumber          String?
+  pickupLocationName String
+  status             ShipmentStatus   @default(CREATED)
+  courierName        String?
+  labelUrl           String?
+  labelStorageKey    String?
+  manifestedAt       DateTime?
+  pickedUpAt         DateTime?
+  deliveredAt        DateTime?
+  lastTrackedAt      DateTime?
+  lastProviderStatus String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  order          Order                   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  events         ShipmentEvent[]
+  pickupRequests PickupRequestShipment[]
+  webhookEvents  ShippingWebhookEvent[]
+
+  @@unique([provider, awbNumber])
+  @@index([orderId, createdAt])
+  @@index([provider, status, lastTrackedAt])
+  @@index([providerReference])
+}
+
+model ShipmentEvent {
+  id               String         @id @default(cuid())
+  shipmentId       String
+  providerEventId  String?
+  dedupeKey        String
+  nslCode          String?
+  scanType         String?
+  rawStatus        String?
+  normalizedStatus ShipmentStatus
+  location         String?
+  instructions     String?
+  eventTime        DateTime
+  receivedAt       DateTime       @default(now())
+  createdAt        DateTime       @default(now())
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+
+  @@unique([shipmentId, dedupeKey])
+  @@index([shipmentId, eventTime])
+}
+
+model PickupRequest {
+  id                        String              @id @default(cuid())
+  providerPickupId          String?             @unique
+  pickupLocationName        String
+  scheduledDate             DateTime
+  status                    PickupRequestStatus @default(REQUESTED)
+  providerResponseReference String?
+  createdByUserId           String?
+  createdAt                 DateTime            @default(now())
+  updatedAt                 DateTime            @updatedAt
+
+  createdBy User?                   @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+  shipments PickupRequestShipment[]
+
+  @@index([pickupLocationName, scheduledDate, status])
+  @@index([createdByUserId])
+}
+
+model PickupRequestShipment {
+  pickupRequestId String
+  shipmentId      String
+  createdAt       DateTime @default(now())
+
+  pickupRequest PickupRequest @relation(fields: [pickupRequestId], references: [id], onDelete: Restrict)
+  shipment      Shipment      @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+
+  @@id([pickupRequestId, shipmentId])
+  @@index([shipmentId])
+}
+
+model ShippingWebhookEvent {
+  id                String                  @id @default(cuid())
+  dedupeKey         String                  @unique
+  shipmentId        String?
+  authValid         Boolean
+  processingStatus  WebhookProcessingStatus @default(RECEIVED)
+  providerAwb       String?
+  providerReference String?
+  payloadReference  String?
+  receivedAt        DateTime                @default(now())
+  processedAt       DateTime?
+  lastErrorCode     String?
+
+  shipment Shipment? @relation(fields: [shipmentId], references: [id], onDelete: SetNull)
+
+  @@index([processingStatus, receivedAt])
+  @@index([shipmentId])
+}
+
+// ===========================================================================
+// 7. Notifications and Operations
+// ===========================================================================
+
+model Notification {
+  id                String              @id @default(cuid())
+  userId            String?
+  orderId           String?
+  channel           NotificationChannel
+  templateKey       String
+  recipientMasked   String?
+  provider          String
+  providerMessageId String?
+  status            NotificationStatus  @default(QUEUED)
+  attemptCount      Int                 @default(0)
+  lastErrorCode     String?
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  user  User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@index([orderId, createdAt])
+  @@index([providerMessageId])
+}
+
+model OutboxEvent {
+  id             String       @id @default(cuid())
+  aggregateType  String
+  aggregateId    String
+  eventType      String
+  payload        Json
+  idempotencyKey String       @unique
+  status         OutboxStatus @default(PENDING)
+  attemptCount   Int          @default(0)
+  availableAt    DateTime     @default(now())
+  processedAt    DateTime?
+  lastErrorCode  String?
+  createdAt      DateTime     @default(now())
+
+  @@index([status, availableAt])
+  @@index([aggregateType, aggregateId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  targetType String
+  targetId   String
+  reason     String?
+  metadata   Json?
+  requestId  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([targetType, targetId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
 }
