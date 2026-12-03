@@ -2,140 +2,338 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/*
+ * Graphene Toys — "Playful Precision" design system.
+ * Source of truth: graphenetoy_design_system.md (ADR-010). Every value below comes from
+ * that document; change the document first, then this file.
+ */
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* ── Fonts (loaded in src/app/layout.tsx) ─────────────────────────────── */
+  --font-sans: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-wix-madefor-display), var(--font-instrument-sans), ui-sans-serif, sans-serif;
+  --font-mono: var(--font-source-code-pro), ui-monospace, monospace;
+
+  /* ── shadcn semantic colours (mapped to design-system roles in :root) ─── */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-varela), ui-rounded, ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-milkyway), var(--font-bubblegum), var(--font-varela), ui-rounded, sans-serif;
-  /* Graphene Toys brand tokens (UI-spec.md §3) */
-  --color-brand-blue: var(--brand-blue);
-  --color-brand-blue-deep: var(--brand-blue-deep);
-  --color-brand-red: var(--brand-red);
-  --color-brand-yellow: var(--brand-yellow);
-  --color-brand-green: var(--brand-green);
-  --color-cream: var(--cream);
-  --color-cream-strong: var(--cream-strong);
-  --color-header: var(--header);
-  --color-blush: var(--blush);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* ── Design-system colour roles (names exactly as in the document) ────── */
+  --color-on-primary: var(--ds-on-primary);
+  --color-primary-container: var(--ds-primary-container);
+  --color-on-primary-container: var(--ds-on-primary-container);
+  --color-on-secondary: var(--ds-on-secondary);
+  --color-secondary-container: var(--ds-secondary-container);
+  --color-on-secondary-container: var(--ds-on-secondary-container);
+  --color-tertiary: var(--ds-tertiary);
+  --color-on-tertiary: var(--ds-on-tertiary);
+  --color-tertiary-container: var(--ds-tertiary-container);
+  --color-on-tertiary-container: var(--ds-on-tertiary-container);
+  --color-error: var(--ds-error);
+  --color-on-error: var(--ds-on-error);
+  --color-error-container: var(--ds-error-container);
+  --color-on-error-container: var(--ds-on-error-container);
+  --color-success: var(--ds-success);
+  --color-warning: var(--ds-warning);
+  --color-on-background: var(--ds-on-background);
+  --color-surface: var(--ds-surface);
+  --color-surface-dim: var(--ds-surface-dim);
+  --color-surface-bright: var(--ds-surface-bright);
+  --color-surface-container-lowest: var(--ds-surface-container-lowest);
+  --color-surface-container-low: var(--ds-surface-container-low);
+  --color-surface-container: var(--ds-surface-container);
+  --color-surface-container-high: var(--ds-surface-container-high);
+  --color-surface-container-highest: var(--ds-surface-container-highest);
+  --color-on-surface: var(--ds-on-surface);
+  --color-surface-variant: var(--ds-surface-variant);
+  --color-on-surface-variant: var(--ds-on-surface-variant);
+  --color-outline: var(--ds-outline);
+  --color-outline-variant: var(--ds-outline-variant);
+  --color-inverse-surface: var(--ds-inverse-surface);
+  --color-inverse-on-surface: var(--ds-inverse-on-surface);
+  --color-inverse-primary: var(--ds-inverse-primary);
+
+  /* ── Shapes ─────────────────────────────────────────────────────────── */
+  --radius-sm: 6px;
+  --radius: 10px; /* DEFAULT → `rounded` */
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  /* --radius-full stays Tailwind's 9999px (`rounded-full`) */
+
+  /* ── Spacing (Tailwind's 4px scale stays; these are the named tokens) ──
+     Use as p-gutter-md, gap-gutter-lg, py-section, px-page-margin … */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 48px;
+  --spacing-section-lg: 64px;
+  --spacing-page-margin: 32px;
+  --spacing-page-margin-mobile: 16px;
+  /* 12-column centred container: max-w-page (= max-w-7xl, 1280px) */
+  --container-page: 1280px;
+
+  /* ── Elevation ─────────────────────────────────────────────────────── */
+  /* Tonal layering first; this diffused navy-tinted shadow is for modals,
+     drawers and card hover only. */
+  --shadow-ambient: 0 12px 32px -12px rgb(10 37 64 / 0.18), 0 2px 6px -2px rgb(10 37 64 / 0.08);
+  --shadow-card-hover: 0 8px 20px -10px rgb(10 37 64 / 0.16);
+
+  /* ── Motion ────────────────────────────────────────────────────────── */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* ── Typography scale ─────────────────────────────────────────────────────
+   One utility per role: type-display-lg, type-headline-md, type-body-md …
+   Roles with a "-mobile" variant use it below 768px and the desktop value from md up. */
+@utility type-display-lg {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 32px;
+  line-height: 38px;
+  letter-spacing: -0.5px;
+  @media (width >= 48rem) {
+    font-size: 48px;
+    line-height: 56px;
+    letter-spacing: -0.75px;
+  }
+}
+@utility type-headline-lg {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 28px;
+  line-height: 34px;
+  letter-spacing: -0.25px;
+  @media (width >= 48rem) {
+    font-size: 36px;
+    line-height: 44px;
+    letter-spacing: -0.5px;
+  }
+}
+@utility type-headline-md {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 30px;
+  letter-spacing: -0.2px;
+}
+@utility type-title-lg {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 26px;
+  letter-spacing: 0px;
+}
+@utility type-title-md {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 22px;
+  letter-spacing: 0px;
+}
+@utility type-body-lg {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: 0px;
+}
+@utility type-body-md {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 21px;
+  letter-spacing: 0px;
+}
+@utility type-label-lg {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0.1px;
+}
+@utility type-label-sm {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.2px;
+}
+/* Prices, SKUs, age-range badges. */
+@utility type-mono-md {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: 0px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Motion utilities ──────────────────────────────────────────────────── */
+@utility motion-state-change {
+  transition-duration: 120ms;
+  transition-timing-function: ease-out;
+}
+@utility motion-card-hover {
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease-standard);
+}
+@utility motion-surface-enter {
+  transition-duration: 240ms;
+  transition-timing-function: var(--ease-standard);
+}
+
+/* ── Light theme ──────────────────────────────────────────────────────── */
 :root {
-  /* Brand palette — sampled from the approved Stitch design + client logo. */
-  --brand-blue: #005ea8;
-  --brand-blue-deep: #0137b0;
-  --brand-red: #d9231b;
-  --brand-yellow: #fbc02d;
-  --brand-green: #34a853;
-  --cream: #fdf3df;
-  --cream-strong: #fbf3de;
-  --header: #faf7fe;
-  --blush: #fbe9e7;
-
-  --background: #fefbf4;
-  --foreground: #0a2540;
-  --card: #ffffff;
-  --card-foreground: #0a2540;
-  --popover: #ffffff;
-  --popover-foreground: #0a2540;
-  --primary: #005ea8;
-  --primary-foreground: #ffffff;
-  --secondary: #fdf3df;
-  --secondary-foreground: #0a2540;
-  --muted: #fdf3df;
-  --muted-foreground: #5b6474;
-  --accent: #fdf3df;
-  --accent-foreground: #0a2540;
-  --destructive: #c21d16;
-  --border: #e6d7bc;
-  --input: #e6d7bc;
-  --ring: #005ea8;
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 1rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --ds-primary: #005da8;
+  --ds-on-primary: #ffffff;
+  --ds-primary-container: #004682;
+  --ds-on-primary-container: #ffffff;
+  --ds-secondary: #d9231b;
+  --ds-on-secondary: #ffffff;
+  --ds-secondary-container: #ffe4df;
+  --ds-on-secondary-container: #8f140e;
+  --ds-tertiary: #16742e;
+  --ds-on-tertiary: #ffffff;
+  --ds-tertiary-container: #046b26;
+  --ds-on-tertiary-container: #8fe994;
+  --ds-error: #ba1a1a;
+  --ds-on-error: #ffffff;
+  --ds-error-container: #ffdad6;
+  --ds-on-error-container: #93000a;
+  --ds-success: #16742e;
+  --ds-warning: #b45309;
+  --ds-background: #fffbf2;
+  --ds-on-background: #0a2540;
+  --ds-surface: #fffbf2;
+  --ds-surface-dim: #eadcc0;
+  --ds-surface-bright: #fffbf2;
+  --ds-surface-container-lowest: #ffffff;
+  --ds-surface-container-low: #fdf3df;
+  --ds-surface-container: #f8e8c8;
+  --ds-surface-container-high: #f2dfba;
+  --ds-surface-container-highest: #ead4aa;
+  --ds-on-surface: #0a2540;
+  --ds-surface-variant: #f8e8c8;
+  --ds-on-surface-variant: #3d4f63;
+  --ds-outline: #6e7a8a;
+  --ds-outline-variant: #e5d7bc;
+  --ds-inverse-surface: #0a2540;
+  --ds-inverse-on-surface: #fffbf2;
+  --ds-inverse-primary: #a4c9ff;
 }
 
+/* ── Dark theme ───────────────────────────────────────────────────────── */
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --ds-primary: #a4c9ff;
+  --ds-on-primary: #00315d;
+  --ds-primary-container: #005da8;
+  --ds-on-primary-container: #bdd6ff;
+  --ds-secondary: #ffb4a9;
+  --ds-on-secondary: #690002;
+  --ds-secondary-container: #bb0107;
+  --ds-on-secondary-container: #ffc8c0;
+  --ds-tertiary: #81da87;
+  --ds-on-tertiary: #003910;
+  --ds-tertiary-container: #046b26;
+  --ds-on-tertiary-container: #8fe994;
+  --ds-error: #ffb4ab;
+  --ds-on-error: #690005;
+  --ds-error-container: #93000a;
+  --ds-on-error-container: #ffdad6;
+  --ds-background: #14140f;
+  --ds-on-background: #e6e2d9;
+  --ds-surface: #14140f;
+  --ds-surface-dim: #14140f;
+  --ds-surface-bright: #3a3933;
+  --ds-surface-container-lowest: #0f0e0a;
+  --ds-surface-container-low: #1c1c17;
+  --ds-surface-container: #20201a;
+  --ds-surface-container-high: #2b2a25;
+  --ds-surface-container-highest: #36352f;
+  --ds-on-surface: #e6e2d9;
+  --ds-surface-variant: #414751;
+  --ds-on-surface-variant: #c1c7d3;
+  --ds-outline: #8b919c;
+  --ds-outline-variant: #414751;
+  --ds-inverse-surface: #e6e2d9;
+  --ds-inverse-on-surface: #31312b;
+  --ds-inverse-primary: #0860ab;
+  /* The document gives no dark success/warning; tertiary/secondary-tone stand-ins. */
+  --ds-success: #81da87;
+  --ds-warning: #ffb86b;
+}
+
+/* ── shadcn semantic tokens → design-system roles (both themes) ─────────── */
+:root,
+.dark {
+  --background: var(--ds-background);
+  --foreground: var(--ds-on-background);
+  --card: var(--ds-surface-container-lowest);
+  --card-foreground: var(--ds-on-surface);
+  --popover: var(--ds-surface-container-lowest);
+  --popover-foreground: var(--ds-on-surface);
+  --primary: var(--ds-primary);
+  --primary-foreground: var(--ds-on-primary);
+  /* "secondary" means Cherry Red, as in the document (promos, gifts, wishlist). */
+  --secondary: var(--ds-secondary);
+  --secondary-foreground: var(--ds-on-secondary);
+  --muted: var(--ds-surface-container-low);
+  --muted-foreground: var(--ds-on-surface-variant);
+  --accent: var(--ds-surface-container);
+  --accent-foreground: var(--ds-on-surface);
+  --destructive: var(--ds-error);
+  /* Hairlines and card borders. */
+  --border: var(--ds-outline-variant);
+  /* Form-field borders use `outline`: the hairline is too faint for inputs (3:1 rule). */
+  --input: var(--ds-outline);
+  --ring: var(--ds-primary);
+  --chart-1: var(--ds-primary);
+  --chart-2: var(--ds-secondary);
+  --chart-3: var(--ds-tertiary);
+  --chart-4: var(--ds-warning);
+  --chart-5: var(--ds-outline);
+  --sidebar: var(--ds-surface-container-low);
+  --sidebar-foreground: var(--ds-on-surface);
+  --sidebar-primary: var(--ds-primary);
+  --sidebar-primary-foreground: var(--ds-on-primary);
+  --sidebar-accent: var(--ds-surface-container);
+  --sidebar-accent-foreground: var(--ds-on-surface);
+  --sidebar-border: var(--ds-outline-variant);
+  --sidebar-ring: var(--ds-primary);
 }
 
 @layer base {
@@ -148,7 +346,21 @@
   html {
     @apply font-sans;
   }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-heading;
+  }
   ::selection {
-    background: color-mix(in srgb, var(--brand-blue) 22%, transparent);
+    background: color-mix(in srgb, var(--ds-primary) 20%, transparent);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
   }
 }

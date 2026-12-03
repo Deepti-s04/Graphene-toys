@@ -1,51 +1,39 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 
 /**
- * Shell for /login and /signup (UI-spec.md §4): promo strip, brand header,
- * and a vertically centred card area on the cream page ground.
+ * Shared shell for /login and /signup: logo centred at the top, a narrow form column
+ * centred in the remaining space, legal links at the bottom.
  */
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
-      <p className="bg-brand-blue px-4 py-2 text-center text-[12.5px] leading-4 text-white">
-        Graphene Play Club · Save wishlists, track toy boxes &amp; earn Play Points
-      </p>
-
-      <header className="border-b border-border bg-header">
-        <div className="mx-auto flex h-[76px] w-full max-w-[960px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-0">
-          <Link
-            href="/"
-            className="flex items-center gap-2.5 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <Image
-              src="/brand/logo.png"
-              alt=""
-              width={44}
-              height={44}
-              priority
-              className="size-11 rounded-full border-2 border-border bg-cream"
-            />
-            <span className="font-heading text-[20px] leading-none tracking-[-0.01em]">
-              Graphene Toys
-            </span>
-          </Link>
-
-          <Link
-            href="/"
-            className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-cream-strong px-4 text-[14px] transition-colors hover:bg-cream outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <ArrowLeft className="size-4" aria-hidden />
-            <span className="hidden sm:inline">Back to Toy Store</span>
-            <span className="sm:hidden">Store</span>
-          </Link>
-        </div>
+    <div className="grid min-h-dvh grid-rows-[auto_1fr_auto] bg-background px-page-margin-mobile">
+      <header className="flex justify-center pt-gutter-lg">
+        <Link
+          href="/"
+          aria-label="Graphene Toys home"
+          className="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <Image
+            src="/brand/logo.png"
+            alt="Graphene Toys"
+            width={640}
+            height={617}
+            priority
+            className="h-[88px] w-auto"
+          />
+        </Link>
       </header>
 
-      <main className="flex flex-1 items-center justify-center px-4 py-12 sm:py-[88px]">
-        {children}
+      <main className="flex items-center justify-center py-gutter-xl">
+        <div className="w-full max-w-sm">{children}</div>
       </main>
+
+      <footer className="flex justify-center pb-gutter-lg type-body-md">
+        <Link href="/privacy" className="text-primary underline-offset-4 hover:underline">
+          Privacy policy
+        </Link>
+      </footer>
     </div>
   );
 }

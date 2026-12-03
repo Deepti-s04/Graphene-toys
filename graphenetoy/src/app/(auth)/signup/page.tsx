@@ -1,13 +1,8 @@
 import type { Metadata } from "next";
-import { AuthCard } from "@/components/auth/auth-card";
-import { SignupForm } from "@/components/auth/signup-form";
+import { AuthPanel } from "@/components/auth/auth-panel";
 
-export const metadata: Metadata = { title: "Sign Up" };
+export const metadata: Metadata = { title: "Create account · Graphene Toys" };
 
 export default function SignupPage() {
-  return (
-    <AuthCard mode="signup">
-      <SignupForm />
-    </AuthCard>
-  );
+  return <AuthPanel mode="signup" />;
 }
