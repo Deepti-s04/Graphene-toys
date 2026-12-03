@@ -29,6 +29,10 @@ const serverEnvSchema = z.object({
   UPSTASH_REDIS_REST_URL: optionalUrl,
   UPSTASH_REDIS_REST_TOKEN: optionalString,
 
+  // Google OAuth (Better Auth social provider). Google sign-in is hidden until both are set.
+  GOOGLE_CLIENT_ID: optionalString,
+  GOOGLE_CLIENT_SECRET: optionalString,
+
   // Inngest: not needed for the local Inngest Dev Server.
   INNGEST_EVENT_KEY: optionalString,
   INNGEST_SIGNING_KEY: optionalString,
