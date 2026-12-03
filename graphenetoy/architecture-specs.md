@@ -13,6 +13,9 @@ This file summarises it and logs how it is being implemented.
   the change.
 - Never silently resolve an RFC open decision (§17.1). Ask the project owner, then record
   the answer as an ADR.
+- **UI** (fonts, colours, spacing, radii, elevation, motion, voice) follows
+  **`graphenetoy_design_system.md`** (ADR-010). Its tokens live in `src/app/globals.css`;
+  use them rather than raw hex values, px sizes or new fonts.
 - Add decisions as `ADR-NNN` entries (newest at the bottom). Never delete one; mark it
   `Superseded by ADR-NNN`.
 
@@ -58,10 +61,9 @@ _Last updated: 2026-12-03_
 - Done: Better Auth sign-in methods — email/password, Google OAuth, phone OTP — plus
   last-login-method tracking (ADR-009). Migration `013_phone_number` adds
   `User.phoneNumber`/`phoneNumberVerified`.
-- Done: Sign-in UI — `/login` and `/signup` in `src/app/(auth)/`, built 1:1 from the client's
-  Stitch design with Bubblegum Sans + Varela Round and brand colour tokens (ADR-010,
-  `UI-spec.md`).
-- Not started: Live Neon DB provisioning, Docker Compose, CI, base storefront layout, domain `modules/`, Resend/2Factor wiring, `/reset-password` page.
+- Done: Design system tokens from `graphenetoy_design_system.md` wired into
+  `globals.css` + `layout.tsx` (ADR-010). No pages built on it yet.
+- Not started: Live Neon DB provisioning, Docker Compose, CI, base storefront layout, domain `modules/`, Resend/2Factor wiring, sign-in UI.
 
 ## Next Steps (M1 — Foundation)
 
@@ -74,9 +76,7 @@ Exit criteria (RFC §16.2): local one-command setup; migrations run; CI green.
 - [x] Set up Prisma schema, ordered migrations `001`–`012`, `src/lib/prisma.ts` singleton, seed script, and schema constraint tests.
 - [ ] Provision Neon PostgreSQL / Docker Compose (`postgres`, `redis`, optional `inngest` dev server) and deploy migrations to live DB.
 - [ ] Add CI workflow: install from lockfile, lint, typecheck, test, build.
-- [ ] Base layout / UI shell. (Brand tokens + fonts done — ADR-010; storefront shell pending.)
-- [ ] `/reset-password` page (password-reset emails already link to it).
-- [ ] Decide where the sign-up "Play Buddy" age band is stored on the account (UI-spec.md §8).
+- [ ] Base layout / UI shell.
 
 ## Open Decisions (RFC §17.1 — do not resolve without the owner)
 
@@ -265,29 +265,31 @@ Template:
 - **Why:** The reason; RFC section; alternatives considered.
 -->
 
-### ADR-010 — Brand design system and auth screens (Stitch → Next.js)
+### ADR-010 — Adopt the "Playful Precision" design system (`graphenetoy_design_system.md`)
 - **Date:** 2026-12-03 · **Status:** Accepted
-- **Decision:** Fonts become Bubblegum Sans (display, `font-heading`) + Varela Round
-  (body, `font-sans`) via `next/font/google`. That replaces Geist Sans from ADR-007;
-  Geist Mono is kept. The neutral shadcn palette in `globals.css` `:root` is replaced
-  with brand tokens sampled from the client's Stitch design and logo (primary
-  `#005EA8`, red `#D9231B`, navy text `#0A2540`, warm cream grounds, beige `#E6D7BC`
-  borders, base radius 1rem). Added `/login` and `/signup` under the `(auth)` route group,
-  as separate routes sharing `components/auth/*`, wired to the existing Better Auth client
-  (email/password, Google, phone OTP). Stitch's "Apple" button became "Phone" (OTP),
-  because Apple isn't a configured provider. Full rationale, measurements and open items
-  are in `UI-spec.md`.
-- **Why:** User request: replicate the client-approved Stitch login/sign-up design in a
-  kid-friendly style with the client's logo. RFC §16 lists "UI shell, design system"
-  under M1.
-
-### ADR-011 — Display font: Milkyway (trial with the DEMO file)
-- **Date:** 2026-12-03 · **Status:** Accepted (trial; licensed file required before launch)
-- **Decision:** The display font (`font-heading`) changes from Bubblegum Sans (ADR-010) to
-  Milkyway, loaded via `next/font/local` from `src/app/fonts/Milkyway-DEMO.ttf`. Varela
-  Round stays the body font. The file is the personal-use DEMO, so it is git-ignored. It
-  has letters only, so Bubblegum Sans stays in the stack to supply digits and punctuation.
-  Supersedes ADR-010's display-font choice only.
-- **Why:** Client request. Before launch: buy the commercial licence, replace the file,
-  un-ignore it, and remove Bubblegum Sans if the full font covers all characters
-  (`UI-spec.md` §2).
+- **Decision:** All UI follows `graphenetoy_design_system.md`, added by the project owner.
+  Implemented as tokens only; no pages built yet:
+  - **Fonts** (`next/font/google`, `src/app/layout.tsx`): Wix Madefor Display →
+    `font-heading` (and `h1`–`h4`), Instrument Sans → `font-sans` (default), Source Code
+    Pro → `font-mono`. These replace Geist / Geist Mono from ADR-007.
+  - **Colours:** every light and dark role from the document is a CSS variable
+    (`--ds-*`) and a Tailwind colour with the document's name (`bg-surface-container-low`,
+    `text-on-surface-variant`, `bg-tertiary`, …). shadcn's semantic tokens are mapped onto
+    those roles. `secondary` is Cherry Red as the document defines it, so shadcn's
+    `variant="secondary"` button is red. Input borders use `outline` (`#6E7A8A`, 4.4:1),
+    not the `#E5D7BC` hairline (1.4:1), so form fields meet the 3:1 non-text contrast rule.
+    The document has no dark `success`/`warning`; stand-ins are noted in `globals.css`.
+  - **Type scale:** one utility per role (`type-display-lg` … `type-label-sm`,
+    `type-mono-md`). Roles with a `-mobile` variant switch at the `md` breakpoint (768px),
+    which the document doesn't specify.
+  - **Spacing:** named tokens (`p-gutter-md`, `py-section`, `px-page-margin`, `max-w-page`
+    = 1280px) on top of Tailwind's 4px scale.
+  - **Shapes:** `rounded-sm` 6 / `rounded` 10 / `rounded-md` 12 / `rounded-lg` 16 /
+    `rounded-xl` 24px / `rounded-full`. These replace shadcn's calc-based radii.
+  - **Elevation/motion:** `shadow-ambient`, `shadow-card-hover`, `ease-standard`,
+    `motion-state-change` (120ms), `motion-card-hover` (200ms), `motion-surface-enter`
+    (240ms); reduced-motion is respected globally.
+- **Not available:** the component sticker sheets the document references
+  (`components/button.html`, `card.html`, `chip.html`, `searchbar.html`) are not in the
+  repo. Components follow the tokens until those files are added.
+- **Why:** Project owner request. Supersedes ADR-007's font choice (Geist).
