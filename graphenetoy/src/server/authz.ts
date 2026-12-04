@@ -16,7 +16,7 @@ import { auth, type Session } from "@/lib/auth";
  * rather than use the redirecting helpers.
  */
 
-export const SIGN_IN_PATH = "/sign-in";
+export const SIGN_IN_PATH = "/login";
 
 export async function getSession(): Promise<Session | null> {
   return auth.api.getSession({ headers: await headers() });

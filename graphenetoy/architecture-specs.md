@@ -13,6 +13,9 @@ This file summarises it and logs how it is being implemented.
   the change.
 - Never silently resolve an RFC open decision (§17.1). Ask the project owner, then record
   the answer as an ADR.
+- **UI** (fonts, colours, spacing, radii, elevation, motion, voice) follows
+  **`graphenetoy_design_system.md`** (ADR-010). Its tokens live in `src/app/globals.css`;
+  use them rather than raw hex values, px sizes or new fonts.
 - Add decisions as `ADR-NNN` entries (newest at the bottom). Never delete one; mark it
   `Superseded by ADR-NNN`.
 
@@ -42,14 +45,25 @@ This file summarises it and logs how it is being implemented.
 
 ## Current State
 
-_Last updated: 2026-12-02_
+_Last updated: 2026-12-03_
 
 - **Milestone:** M1 (Foundation) — in progress.
 - Done: Next.js 16 + TypeScript app scaffolded (App Router, `src/`, Tailwind, ESLint).
 - Done: shadcn/ui initialised (ADR-007). `src/components/ui/button.tsx`, `src/lib/utils.ts`;
-  placeholder home page uses Button. Typecheck, lint and build pass.
-- Not started: Prisma/PostgreSQL, Docker Compose, CI, base layout, test setup, folder
-  structure from Appendix A.
+  placeholder home page uses Button.
+- Done: `src/lib/env.ts`, `src/lib/auth.ts`, `src/lib/auth-client.ts`, `src/server/authz.ts`,
+  `src/lib/prisma.ts`, and provider/Inngest stubs added.
+- Done: Full PostgreSQL database schema (`prisma/schema.prisma`), ordered migrations
+  `001_auth`–`012_search_and_constraints`, development seed (`prisma/seed.ts`), ER diagram
+  (`prisma/ERD.md`), and PGlite schema/constraint integration tests (`tests/integration/database-schema.test.mjs`) (ADR-008).
+- Done: Migrations deployed to local Postgres (`GrapheneToy` db); `.env.local` created
+  (gitignored) pointing `DATABASE_URL`/`DIRECT_URL` at it.
+- Done: Better Auth sign-in methods — email/password, Google OAuth, phone OTP — plus
+  last-login-method tracking (ADR-009). Migration `013_phone_number` adds
+  `User.phoneNumber`/`phoneNumberVerified`.
+- Done: Design system tokens from `graphenetoy_design_system.md` wired into
+  `globals.css` + `layout.tsx` (ADR-010). No pages built on it yet.
+- Not started: Live Neon DB provisioning, Docker Compose, CI, base storefront layout, domain `modules/`, Resend/2Factor wiring, sign-in UI.
 
 ## Next Steps (M1 — Foundation)
 
@@ -57,11 +71,10 @@ Exit criteria (RFC §16.2): local one-command setup; migrations run; CI green.
 
 - [ ] Get answers to the RFC §17.1 open decisions (see below).
 - [ ] Create the Appendix A folder structure (`modules/`, `server/`, `lib/`, `validation/`, `tests/`).
-- [ ] Add `src/lib/env.ts` with Zod-validated environment variables.
-- [ ] Pin a compatible Better Auth + Prisma + Node version set (RFC §5.2: Prisma 7, not 8).
-- [ ] Set up Prisma with PostgreSQL; `src/lib/prisma.ts` singleton; first migration.
-- [ ] Add Docker Compose (`postgres`, `redis`, optional `inngest` dev server).
-- [ ] Add test setup (unit + integration; Playwright later).
+- [x] Add `src/lib/env.ts` with Zod-validated environment variables.
+- [x] Pin a compatible Better Auth + Prisma + Node version set (RFC §5.2: Prisma 7, not 8).
+- [x] Set up Prisma schema, ordered migrations `001`–`012`, `src/lib/prisma.ts` singleton, seed script, and schema constraint tests.
+- [ ] Provision Neon PostgreSQL / Docker Compose (`postgres`, `redis`, optional `inngest` dev server) and deploy migrations to live DB.
 - [ ] Add CI workflow: install from lockfile, lint, typecheck, test, build.
 - [ ] Base layout / UI shell.
 
@@ -202,6 +215,47 @@ prisma/  tests/{unit,integration,e2e,load}/  compose.yaml  .github/workflows/
 - **Why:** User request. RFC §16 lists "UI shell, design system" under M1 Foundation, and
   §3.3 requires accessible controls, which shadcn/Base UI primitives give us.
 
+### ADR-008 — Full PostgreSQL/Prisma 7 domain schema and ordered migrations (TSE-DB-001)
+- **Date:** 2026-12-03 · **Status:** Accepted
+- **Decision:** Implemented all baseline models, enums, relations, `onDelete` behaviors,
+  and indexes from `Toy_Store_Database_Schema_Design.md` (`TSE-DB-001`) in `prisma/schema.prisma`,
+  with ordered incremental SQL migrations `001_auth` through `012_search_and_constraints`,
+  development seed (`prisma/seed.ts`), Mermaid ER diagram (`prisma/ERD.md`), and PGlite
+  schema integration tests (`tests/integration/database-schema.test.mjs`). Restored
+  `User.role` to `String? @default("customer")` to match Better Auth's `admin` plugin
+  configuration in `src/lib/auth.ts` (`defaultRole: "customer"`, `adminRoles: ["admin"]`)
+  and `src/server/authz.ts`. Policy-gated extensions (`TSE-DB-001` §12: `Coupon`, guest
+  cart/checkout, COD, returns/replacements, multi-warehouse, tax/invoicing, reviews,
+  wishlist) remain deferred until RFC §17.1 decisions are confirmed.
+- **Why:** Matches `TSE-DB-001` §0, §3, §4, §7, §10, §12 and RFC `TSE-SD-001` §5.2, §7.
+
+### ADR-009 — Better Auth: Google OAuth, phone OTP sign-in, last-login-method tracking
+- **Date:** 2026-12-03 · **Status:** Accepted
+- **Decision:** Added to `src/lib/auth.ts` / `src/lib/auth-client.ts`:
+  - `socialProviders.google` (Better Auth core), configured from `GOOGLE_CLIENT_ID` /
+    `GOOGLE_CLIENT_SECRET`; omitted entirely (not just disabled) when either is unset, so
+    Google sign-in is hidden rather than erroring in environments without credentials.
+  - `phoneNumber` plugin for OTP-based phone sign-in. No phone+password mode: verifying
+    the OTP is the authentication. Sign-up-on-verification creates the user with a
+    temporary email (`<phone>@phone.graphenetoy.invalid`) and no password, per Better
+    Auth's documented pattern for phone-only accounts. OTP delivery goes through a new
+    `src/server/providers/sms.ts` adapter (console-log in development; throws elsewhere
+    until 2Factor — RFC §17.1 item 3 — is wired up), mirroring the existing
+    `providers/email.ts` stub.
+  - `lastLoginMethod` plugin, cookie-only (`storeInDatabase` left at its `false` default):
+    the client reads which method (`email`, `google`, `phone-number`) was used last via
+    `authClient.getLastUsedLoginMethod()`. Not persisted on `User`, so no schema impact.
+  - Migration `013_phone_number`: adds `User.phoneNumber` (unique, nullable) and
+    `User.phoneNumberVerified` (nullable) — required by the `phoneNumber` plugin
+    regardless of the cookie-only choice above.
+  - Fixed an unrelated pre-existing bug found while regenerating the Prisma client:
+    `prisma/schema.prisma` had the entire `Address`…`AuditLog` model block duplicated
+    (likely from an interrupted edit in an earlier, uncommitted session). Removed the
+    duplicate; `prisma validate` and `npm run test:db` pass again.
+- **Why:** User request. SMS/phone auth doesn't reopen RFC §17.1 item 3 (that already
+  picked 2Factor for SMS; only WhatsApp is out of scope). Google + phone give customers
+  a low-friction mobile-first sign-in alongside email/password (RFC §5.2).
+
 <!--
 Template:
 
@@ -210,3 +264,45 @@ Template:
 - **Decision:** What was decided.
 - **Why:** The reason; RFC section; alternatives considered.
 -->
+
+### ADR-010 — Adopt the "Playful Precision" design system (`graphenetoy_design_system.md`)
+- **Date:** 2026-12-03 · **Status:** Accepted
+- **Decision:** All UI follows `graphenetoy_design_system.md`, added by the project owner.
+  Implemented as tokens only; no pages built yet:
+  - **Fonts** (`next/font/google`, `src/app/layout.tsx`): Wix Madefor Display →
+    `font-heading` (and `h1`–`h4`), Instrument Sans → `font-sans` (default), Source Code
+    Pro → `font-mono`. These replace Geist / Geist Mono from ADR-007.
+  - **Colours:** every light and dark role from the document is a CSS variable
+    (`--ds-*`) and a Tailwind colour with the document's name (`bg-surface-container-low`,
+    `text-on-surface-variant`, `bg-tertiary`, …). shadcn's semantic tokens are mapped onto
+    those roles. `secondary` is Cherry Red as the document defines it, so shadcn's
+    `variant="secondary"` button is red. Input borders use `outline` (`#6E7A8A`, 4.4:1),
+    not the `#E5D7BC` hairline (1.4:1), so form fields meet the 3:1 non-text contrast rule.
+    The document has no dark `success`/`warning`; stand-ins are noted in `globals.css`.
+  - **Type scale:** one utility per role (`type-display-lg` … `type-label-sm`,
+    `type-mono-md`). Roles with a `-mobile` variant switch at the `md` breakpoint (768px),
+    which the document doesn't specify.
+  - **Spacing:** named tokens (`p-gutter-md`, `py-section`, `px-page-margin`, `max-w-page`
+    = 1280px) on top of Tailwind's 4px scale.
+  - **Shapes:** `rounded-sm` 6 / `rounded` 10 / `rounded-md` 12 / `rounded-lg` 16 /
+    `rounded-xl` 24px / `rounded-full`. These replace shadcn's calc-based radii.
+  - **Elevation/motion:** `shadow-ambient`, `shadow-card-hover`, `ease-standard`,
+    `motion-state-change` (120ms), `motion-card-hover` (200ms), `motion-surface-enter`
+    (240ms); reduced-motion is respected globally.
+- **Not available:** the component sticker sheets the document references
+  (`components/button.html`, `card.html`, `chip.html`, `searchbar.html`) are not in the
+  repo. Components follow the tokens until those files are added.
+- **Why:** Project owner request. Supersedes ADR-007's font choice (Geist).
+
+### ADR-011 — Storefront landing page tokens and owner tweaks to the Stitch design
+- **Date:** 2026-12-04 · **Status:** Accepted
+- **Decision:** The landing page (`src/app/(store)/page.tsx`, `src/components/storefront/`)
+  uses the Stitch export's class names (`bg-light-primary`, `font-headline`,
+  `text-headline-lg`, `animate-wiggle` …). These are now defined in `globals.css` as
+  aliases of the ADR-010 roles, together with the Stitch keyframes and marquee utilities.
+  Owner-requested changes from the Stitch export: display and headline-lg weights 700→800,
+  headline-md and title-lg 600→700, and tinted card borders one shade darker
+  (`*-200`→`*-300`, `amber-300`→`amber-400`). The header profile icon links to `/login`,
+  which links on to `/signup`. The scaffold `src/app/page.tsx` was removed because it
+  clashed with `(store)/page.tsx` on `/`.
+- **Why:** Project owner request.

@@ -8,6 +8,7 @@ export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
     path: "prisma/migrations",
+    seed: "npx jiti prisma/seed.ts",
   },
   datasource: {
     // Migrations need a direct (unpooled) connection on Neon (RFC §11.3, Appendix B).

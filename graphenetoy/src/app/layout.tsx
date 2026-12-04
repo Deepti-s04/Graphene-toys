@@ -1,14 +1,23 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Instrument_Sans, Source_Code_Pro, Wix_Madefor_Display } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Fonts per graphenetoy_design_system.md → Typography.
+// Display: hero headlines and section titles (`font-heading`, type-display/headline/title-lg).
+const wixMadeforDisplay = Wix_Madefor_Display({
+  variable: "--font-wix-madefor-display",
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+// Body + UI: descriptions, navigation, controls (`font-sans`, the default).
+const instrumentSans = Instrument_Sans({
+  variable: "--font-instrument-sans",
+  subsets: ["latin"],
+});
+
+// Mono: tabular prices, SKU codes, age-range badges (`font-mono`, type-mono-md).
+const sourceCodePro = Source_Code_Pro({
+  variable: "--font-source-code-pro",
   subsets: ["latin"],
 });
 
@@ -21,7 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${wixMadeforDisplay.variable} ${instrumentSans.variable} ${sourceCodePro.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
