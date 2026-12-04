@@ -45,7 +45,7 @@ This file summarises it and logs how it is being implemented.
 
 ## Current State
 
-_Last updated: 2026-12-03_
+_Last updated: 2026-12-04_
 
 - **Milestone:** M1 (Foundation) — in progress.
 - Done: Next.js 16 + TypeScript app scaffolded (App Router, `src/`, Tailwind, ESLint).
@@ -62,8 +62,17 @@ _Last updated: 2026-12-03_
   last-login-method tracking (ADR-009). Migration `013_phone_number` adds
   `User.phoneNumber`/`phoneNumberVerified`.
 - Done: Design system tokens from `graphenetoy_design_system.md` wired into
-  `globals.css` + `layout.tsx` (ADR-010). No pages built on it yet.
-- Not started: Live Neon DB provisioning, Docker Compose, CI, base storefront layout, domain `modules/`, Resend/2Factor wiring, sign-in UI.
+  `globals.css` + `layout.tsx` (ADR-010).
+- Done: Auth UI on the design system: `/login`, `/signup` (Google, phone OTP, email +
+  password) and `/reset-password`, in `src/app/(auth)/`.
+- Done: Transactional email via Resend (ADR-011): password reset and email verification
+  emails, templates in `src/server/emails/`, every send recorded in `Notification`.
+- Done: API conventions (`src/server/api/`: error envelope, Zod input parsing, JSON auth
+  checks), Upstash rate limiting (`src/server/rate-limit.ts`), and the catalog module
+  (`src/modules/catalog/`) with public read APIs `GET /api/products`,
+  `/api/products/[slug]`, `/api/categories`, `/api/brands` (ADR-012). Dev seed expanded
+  to 25 products (23 published, 1 draft, 1 archived) across 8 categories + 3 subcategories.
+- Not started: Live Neon DB provisioning, Docker Compose, CI, base storefront layout, 2Factor SMS wiring, `/terms` and `/privacy` pages.
 
 ## Next Steps (M1 — Foundation)
 
@@ -77,6 +86,19 @@ Exit criteria (RFC §16.2): local one-command setup; migrations run; CI green.
 - [ ] Provision Neon PostgreSQL / Docker Compose (`postgres`, `redis`, optional `inngest` dev server) and deploy migrations to live DB.
 - [ ] Add CI workflow: install from lockfile, lint, typecheck, test, build.
 - [ ] Base layout / UI shell.
+- [ ] Verify the sending domain in Resend and set `EMAIL_FROM` (required outside development).
+- [ ] Order/shipping emails: trigger `sendEmailNotification()` from Inngest `notification.send` for retries.
+- [x] Upstash configured locally; `catalog.search` verified end to end (60 × 200, then 429
+      with `Retry-After`; other IPs unaffected).
+
+## Next Steps (M2 — Catalog backend)
+
+- [x] Catalog read APIs + DTO contract (`src/modules/catalog/types.ts`) — share with the UI developer.
+- [ ] Admin product/variant/category/brand CRUD; every mutation calls `revalidateCatalog()`.
+- [ ] `POST /api/admin/inventory/adjustments` (conditional update + `InventoryMovement` + `AuditLog`).
+- [ ] Image upload via Cloudinary adapter.
+- [ ] Search at scale: stored `searchVector` column (trigger-maintained) + GIN index, and
+      `pg_trgm` for typos, once EXPLAIN on realistic data shows it's needed.
 
 ## Open Decisions (RFC §17.1 — do not resolve without the owner)
 
@@ -293,3 +315,70 @@ Template:
   (`components/button.html`, `card.html`, `chip.html`, `searchbar.html`) are not in the
   repo. Components follow the tokens until those files are added.
 - **Why:** Project owner request. Supersedes ADR-007's font choice (Geist).
+
+### ADR-011 — Transactional email through Resend
+- **Date:** 2026-12-03 · **Status:** Accepted
+- **Decision:** Resend (official `resend` SDK, pinned 6.41.0) sends transactional email,
+  as RFC §1/§6.9 planned. Layers:
+  - `src/server/providers/email.ts`: the only Resend-specific code. It takes a
+    provider-neutral message and returns the provider message id. In development
+    without `RESEND_API_KEY` it prints to the console; elsewhere it throws.
+    `EMAIL_FROM` is required outside development; development falls back to Resend's
+    test sender, which only delivers to the Resend account owner.
+  - `src/server/emails/`: table-based, inline-styled HTML + plain-text templates in the
+    design-system palette, keyed by a stable `templateKey`. User text is HTML-escaped.
+  - `src/server/services/notifications.ts` → `sendEmailNotification()`: sends and records
+    a `Notification` row (template, masked recipient, status, Resend id, error code; never
+    the body or links). Recording is best-effort and never wraps the provider call in a
+    DB transaction (RFC §7.4).
+  - Better Auth (`src/lib/auth.ts`): reset links last 1h and verification links 24h, set
+    explicitly so the email copy can state them. `sendOnSignIn` resends verification to
+    unverified users. `revokeSessionsOnPasswordReset` is on. Phone-only placeholder
+    addresses are never emailed. `advanced.backgroundTasks` uses Next's `after()`, so
+    auth emails go out after the response: no timing leak about which accounts exist,
+    and Vercel keeps the function alive until the send completes.
+  - New `/reset-password` page (`noindex`, `no-referrer`, because the URL carries the
+    token).
+- **Later:** order/shipping notifications should run as Inngest `notification.send` steps
+  calling `sendEmailNotification()` with an `idempotencyKey`, so retries never
+  double-send.
+- **Why:** User request; matches RFC §5.6 provider adapters and §6.9 notification records.
+
+### ADR-012 — API conventions, catalog read APIs, caching and Redis policy
+- **Date:** 2026-12-04 · **Status:** Accepted
+- **Decision:**
+  - **Layering.** `src/modules/<domain>/` holds each domain: `types.ts` (response
+    contract, importable by the UI), `schemas.ts` (Zod inputs), `queries.ts` (data
+    access), `service.ts` (rules). Route Handlers are thin: rate limit → validate →
+    call service → respond. Server Components call the services directly (rule 13).
+  - **HTTP contract** (`src/server/api/`): success returns the resource; errors return
+    `{ error: { code, message, fields? } }` with stable codes (`VALIDATION_ERROR` 400,
+    `UNAUTHENTICATED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409,
+    `RATE_LIMITED` 429 + `Retry-After`, `INTERNAL_ERROR` 500). Unexpected errors are logged
+    and never leak. `requireApiUser/requireApiAdmin` return 401/403 instead of redirecting.
+  - **Accuracy over cache hits.** Listing/search is never cached (near-unique keys; must
+    show live stock and prices). Product content, category tree and brands use
+    `"use cache"` + `cacheTag` (5 min revalidate, 1h expire) and are invalidated
+    immediately (`revalidateTag(tag, { expire: 0 })`) by `revalidateCatalog()` on admin
+    edits, so an old price is never served after a change. Stock is always read live and
+    merged after the cache. HTTP: products `private, no-store`; categories/brands
+    `public, s-maxage=60, stale-while-revalidate=300`.
+  - **Listing semantics.** Card price = cheapest active variant (`priceVaries` flags
+    "From ₹…"); price filter matches if any active variant is in range; availability =
+    `onHand − reserved` (never negative) as `in_stock` / `low_stock` (≤5, with
+    `stockLeft`) / `out_of_stock`; draft/archived products, inactive variants, categories
+    and brands are excluded; category filters include subcategories; every sort ends
+    with `id` so pages are stable; page size ≤48, page ≤200.
+  - **Search.** PostgreSQL full-text, prefix matching (`robo` → robot) over a weighted
+    document of name (A), brand/category/short description (B), description (C). Input
+    is reduced to letters/digits before building the tsquery, and all SQL values are
+    bound parameters. The combined document doesn't use migration 012's GIN index; fine
+    at this catalogue size, revisit per M2 Next Steps.
+  - **Redis (Upstash)** is used only for distributed rate limits now:
+    `catalog.search` 60/min/IP, `catalog.read` 240/min/IP, sliding window, 1s timeout,
+    fails open. Planned next: login/OTP/password-reset, checkout and coupon limits.
+    Not used as a catalogue cache (RFC §5.5/§11.2: only after profiling shows repeated
+    expensive reads), and never for stock, orders or payments.
+- **Why:** User request ("most accurate data", decide where Redis belongs); RFC §6.3,
+  §8, §8.1, §9.1, §11.1, §11.2.
+
