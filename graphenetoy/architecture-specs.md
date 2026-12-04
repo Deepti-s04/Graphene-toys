@@ -72,7 +72,10 @@ _Last updated: 2026-12-04_
   (`src/modules/catalog/`) with public read APIs `GET /api/products`,
   `/api/products/[slug]`, `/api/categories`, `/api/brands` (ADR-012). Dev seed expanded
   to 25 products (23 published, 1 draft, 1 archived) across 8 categories + 3 subcategories.
-- Not started: Live Neon DB provisioning, Docker Compose, CI, base storefront layout, 2Factor SMS wiring, `/terms` and `/privacy` pages.
+- Done: Storefront UI merged from `Deepti-s04/fata-kaccha` (ADR-013): landing page,
+  toy detail (`/toys/[id]`), account page, header/footer, bag drawer. Still uses
+  hard-coded sample data (`src/modules/catalog/sample-*.ts`), not the catalog API.
+- Not started: Live Neon DB provisioning, Docker Compose, CI, 2Factor SMS wiring, `/terms` and `/privacy` pages.
 
 ## Next Steps (M1 — Foundation)
 
@@ -85,7 +88,7 @@ Exit criteria (RFC §16.2): local one-command setup; migrations run; CI green.
 - [x] Set up Prisma schema, ordered migrations `001`–`012`, `src/lib/prisma.ts` singleton, seed script, and schema constraint tests.
 - [ ] Provision Neon PostgreSQL / Docker Compose (`postgres`, `redis`, optional `inngest` dev server) and deploy migrations to live DB.
 - [ ] Add CI workflow: install from lockfile, lint, typecheck, test, build.
-- [ ] Base layout / UI shell.
+- [x] Base layout / UI shell (storefront header/footer, ADR-013).
 - [ ] Verify the sending domain in Resend and set `EMAIL_FROM` (required outside development).
 - [ ] Order/shipping emails: trigger `sendEmailNotification()` from Inngest `notification.send` for retries.
 - [x] Upstash configured locally; `catalog.search` verified end to end (60 × 200, then 429
@@ -94,6 +97,7 @@ Exit criteria (RFC §16.2): local one-command setup; migrations run; CI green.
 ## Next Steps (M2 — Catalog backend)
 
 - [x] Catalog read APIs + DTO contract (`src/modules/catalog/types.ts`) — share with the UI developer.
+- [ ] Replace storefront sample data (`sample-*.ts`) with catalog services; move `/toys/[id]` to slugs.
 - [ ] Admin product/variant/category/brand CRUD; every mutation calls `revalidateCatalog()`.
 - [ ] `POST /api/admin/inventory/adjustments` (conditional update + `InventoryMovement` + `AuditLog`).
 - [ ] Image upload via Cloudinary adapter.
@@ -382,3 +386,17 @@ Template:
 - **Why:** User request ("most accurate data", decide where Redis belongs); RFC §6.3,
   §8, §8.1, §9.1, §11.1, §11.2.
 
+### ADR-013 — Storefront landing page tokens and owner tweaks to the Stitch design
+- **Date:** 2026-12-04 · **Status:** Accepted
+- **Decision:** The landing page (`src/app/(store)/page.tsx`, `src/components/storefront/`)
+  uses the Stitch export's class names (`bg-light-primary`, `font-headline`,
+  `text-headline-lg`, `animate-wiggle` …). These are now defined in `globals.css` as
+  aliases of the ADR-010 roles, together with the Stitch keyframes and marquee utilities.
+  Owner-requested changes from the Stitch export: display and headline-lg weights 700→800,
+  headline-md and title-lg 600→700, and tinted card borders one shade darker
+  (`*-200`→`*-300`, `amber-300`→`amber-400`). The header profile icon links to `/login`,
+  which links on to `/signup`. The scaffold `src/app/page.tsx` was removed because it
+  clashed with `(store)/page.tsx` on `/`.
+- **Note:** Written as ADR-011 on the `fata-kaccha` branch; renumbered on merge because
+  ADR-011/012 were already taken (Resend email, catalog APIs).
+- **Why:** Project owner request.
