@@ -7,6 +7,7 @@ import { authClient, signIn } from "@/lib/auth-client";
 import { requestVerificationEmail, type VerificationEmailOutcome } from "@/lib/verification-email-client";
 import { Button } from "@/components/ui/button";
 import { FormAlert, TextField } from "./primitives";
+import { nextPathFromLocation } from "@/lib/next-path";
 
 type Alert = { tone: "error" | "info"; text: string } | null;
 
@@ -51,7 +52,7 @@ export function LoginForm() {
 
     if (!error) {
       // Sign-in is a one-way door: back must not return to this form.
-      router.replace("/");
+      router.replace(nextPathFromLocation());
       router.refresh();
       return;
     }

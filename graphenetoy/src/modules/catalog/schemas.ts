@@ -1,11 +1,13 @@
 import { z } from "zod";
+import { AGE_GROUP_KEYS, PRODUCT_SORTS, type AgeGroup } from "./constants";
+
+export { AGE_GROUPS, AGE_GROUP_KEYS, PRODUCT_SORTS, type AgeGroup } from "./constants";
 
 /**
  * Query schema for GET /api/products. Prices are in paise, matching the response.
  * Shared with the UI so links and filters build the same parameters the API accepts.
  */
 
-export const PRODUCT_SORTS = ["relevance", "newest", "price_asc", "price_desc", "name_asc"] as const;
 export const MAX_PAGE_SIZE = 48;
 export const MAX_PAGE = 200;
 
@@ -31,6 +33,8 @@ export const productListQuerySchema = z
     maxPrice: paise.optional(),
     /** Child's age in years: products whose age range includes it. */
     age: z.coerce.number().int().min(0).max(18).optional(),
+    /** Age band, e.g. `ageGroup=3-5`: toys whose age range overlaps it. */
+    ageGroup: z.enum(AGE_GROUP_KEYS as [AgeGroup, ...AgeGroup[]]).optional(),
     inStock: z.stringbool().optional(),
     sort: z.enum(PRODUCT_SORTS).optional(),
     page: z.coerce.number().int().min(1).max(MAX_PAGE).default(1),

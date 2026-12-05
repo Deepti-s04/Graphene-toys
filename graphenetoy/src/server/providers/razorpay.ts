@@ -1,7 +1,7 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import Razorpay from "razorpay";
-import { requireEnv } from "@/lib/env";
+import { getEnv, requireEnv } from "@/lib/env";
 
 /**
  * Razorpay adapter (RFC §6.6, §8, §12).
@@ -14,6 +14,16 @@ import { requireEnv } from "@/lib/env";
  */
 
 let client: Razorpay | undefined;
+
+export function isRazorpayConfigured(): boolean {
+  const env = getEnv();
+  return Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET);
+}
+
+/** The publishable key id that Razorpay Checkout needs in the browser (not a secret). */
+export function razorpayKeyId(): string {
+  return requireEnv("RAZORPAY_KEY_ID").RAZORPAY_KEY_ID;
+}
 
 function getClient(): Razorpay {
   if (!client) {
@@ -63,9 +73,27 @@ export async function createRazorpayOrder(
   };
 }
 
+export type RazorpayPaymentState = {
+  id: string;
+  orderId: string | null;
+  /** created | authorized | captured | refunded | failed */
+  status: string;
+  method: string | null;
+  amountPaise: number;
+  errorDescription: string | null;
+};
+
 /** Authoritative payment state for reconciliation (RFC §10). */
-export async function fetchRazorpayPayment(providerPaymentId: string) {
-  return getClient().payments.fetch(providerPaymentId);
+export async function fetchRazorpayPayment(providerPaymentId: string): Promise<RazorpayPaymentState> {
+  const payment = await getClient().payments.fetch(providerPaymentId);
+  return {
+    id: payment.id,
+    orderId: payment.order_id ?? null,
+    status: payment.status,
+    method: payment.method ?? null,
+    amountPaise: Number(payment.amount),
+    errorDescription: payment.error_description ?? null,
+  };
 }
 
 function safeEqualHex(expectedHex: string, actual: string): boolean {

@@ -1,5 +1,6 @@
 import "server-only";
 import { headers } from "next/headers";
+import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { auth, type Session } from "@/lib/auth";
 
@@ -19,6 +20,10 @@ import { auth, type Session } from "@/lib/auth";
 export const SIGN_IN_PATH = "/login";
 
 export async function getSession(): Promise<Session | null> {
+  // A session is only meaningful for a real request. Better Auth checks the session's
+  // expiry against `new Date()`, and with partialPrefetching Next can otherwise run this
+  // during a (runtime) prerender, where reading the current time is a blocking error.
+  await connection();
   return auth.api.getSession({ headers: await headers() });
 }
 

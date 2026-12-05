@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowLeft, LoaderCircle, Smartphone } from "lucide-react";
 import { signIn } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import { LoginForm } from "./login-form";
 import { PhoneSignIn } from "./phone-sign-in";
 import { AuthHeading, FormAlert, GoogleIcon, OrDivider } from "./primitives";
 import { SignupForm } from "./signup-form";
+import { nextPathFromLocation } from "@/lib/next-path";
 
 type Mode = "login" | "signup";
 
@@ -38,6 +40,7 @@ const COPY: Record<Mode, { title: string; description: string; switchText: strin
  * switch link → terms. Google and phone come first because they're the fastest paths.
  */
 export function AuthPanel({ mode }: { mode: Mode }) {
+  const router = useRouter();
   const [view, setView] = useState<"options" | "phone">("options");
   const [googlePending, setGooglePending] = useState(false);
   const [googleError, setGoogleError] = useState<string>();
@@ -46,7 +49,7 @@ export function AuthPanel({ mode }: { mode: Mode }) {
   async function onGoogle() {
     setGoogleError(undefined);
     setGooglePending(true);
-    const { error } = await signIn.social({ provider: "google", callbackURL: "/" });
+    const { error } = await signIn.social({ provider: "google", callbackURL: nextPathFromLocation() });
     // Success redirects to Google, so we only get here on failure.
     if (error) {
       setGooglePending(false);
@@ -97,6 +100,13 @@ export function AuthPanel({ mode }: { mode: Mode }) {
         <Link
           href={copy.switchHref}
           replace
+          onClick={(event) => {
+            // Keep "?next=" (e.g. back to /checkout) when switching between sign in and sign up.
+            const next = nextPathFromLocation("");
+            if (!next) return;
+            event.preventDefault();
+            router.replace(`${copy.switchHref}?next=${encodeURIComponent(next)}`);
+          }}
           className="font-semibold text-primary underline-offset-4 hover:underline"
         >
           {copy.switchLink}

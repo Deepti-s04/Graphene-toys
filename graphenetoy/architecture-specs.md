@@ -75,6 +75,21 @@ _Last updated: 2026-12-04_
 - Done: Storefront UI merged from `Deepti-s04/fata-kaccha` (ADR-013): landing page,
   toy detail (`/toys/[id]`), account page, header/footer, bag drawer. Still uses
   hard-coded sample data (`src/modules/catalog/sample-*.ts`), not the catalog API.
+- Done: `/shop` product listing page (ADR-014): every published toy with search, category,
+  age, brand, price and stock filters, sorting and numbered pagination, live from the
+  catalog. The landing page (`/`) and `/toys/[id]` are still Deepti's sample-data design.
+- Done: `/checkout` review step (ADR-015): bag persisted in the browser, live prices/stock
+  via a Server Action, suggestions to keep shopping. Payment not wired.
+- Done: Checkout with payment (ADR-016): sign-in required, saved Amazon-style delivery
+  addresses (Google Maps autocomplete / current location / PIN-code lookup, server-side key),
+  UPI / card / net banking through Razorpay Standard Checkout, Cash on Delivery (₹49 fee, up to
+  ₹5,000), stock reservation with 15-min expiry, verified capture + webhook, `/checkout/success`.
+  Needs `RAZORPAY_*` and `GOOGLE_MAPS_API_KEY` in `.env.local` to switch on online payment and
+  map search. Migration `014_checkout`.
+- Done: Product page upgrade (ADR-017): photo carousel, favourites heart (device-local),
+  Add to cart / Buy now, star rating under the title, details tabs (play guide, about, box,
+  safety & specs), Amazon-style ratings & reviews with write/edit/delete. Migration
+  `015_reviews_and_product_details`.
 - Not started: Live Neon DB provisioning, Docker Compose, CI, 2Factor SMS wiring, `/terms` and `/privacy` pages.
 
 ## Next Steps (M1 — Foundation)
@@ -97,7 +112,18 @@ Exit criteria (RFC §16.2): local one-command setup; migrations run; CI green.
 ## Next Steps (M2 — Catalog backend)
 
 - [x] Catalog read APIs + DTO contract (`src/modules/catalog/types.ts`) — share with the UI developer.
-- [ ] Replace storefront sample data (`sample-*.ts`) with catalog services; move `/toys/[id]` to slugs.
+- [x] Product page `/shop/[slug]` backed by the catalog; `/shop` cards link to it. (`/toys/[id]` is still Deepti's sample-data page.)
+- [ ] Decide with the owner whether the landing page (`/`) should switch from sample data to the catalog.
+- [ ] Server-side cart (RFC §6.3) to replace the browser bag (checkout already takes ids/quantities).
+- [ ] Add Razorpay test keys + webhook (`/api/webhooks/razorpay`, events payment.authorized /
+      captured / failed, order.paid) and run a test-mode UPI/card/net-banking payment end to end.
+- [ ] Add a Google Maps key (Places API (New) + Geocoding) and try address search on a phone.
+- [ ] Outbox dispatcher (Inngest) for `order.confirmed`: confirmation email, Delhivery shipment.
+- [ ] Refund flow for `payment.captured_without_stock` audit entries (paid after the hold expired and sold out).
+- [ ] Address book on `/account` (edit/delete/default); COD cancellation before shipping (policy says allowed).
+- [ ] Favourites saved to the account (wishlist table, TSE-DB-001 §12) and a "Saved toys" view; today they live on the device.
+- [ ] Admin: hide/unhide reviews (`ReviewStatus.HIDDEN`), and product-detail editing (play steps, box, specs, safety).
+- [ ] Ratings on `/shop` cards (average + count from `Review`).
 - [ ] Admin product/variant/category/brand CRUD; every mutation calls `revalidateCatalog()`.
 - [ ] `POST /api/admin/inventory/adjustments` (conditional update + `InventoryMovement` + `AuditLog`).
 - [ ] Image upload via Cloudinary adapter.
@@ -106,10 +132,12 @@ Exit criteria (RFC §16.2): local one-command setup; migrations run; CI green.
 
 ## Open Decisions (RFC §17.1 — do not resolve without the owner)
 
-1. Guest checkout allowed, or account required? (RFC default: account required.)
-2. Cash on Delivery supported? If yes, reservation and cancellation policy?
+1. ~~Guest checkout allowed, or account required?~~ **Decided 2026-12-05: account required** (ADR-016).
+2. ~~Cash on Delivery supported?~~ **Decided 2026-12-05: yes, ₹49 fee, orders up to ₹5,000, stock
+   committed at order time; shopper may cancel until it ships** (ADR-016). Cancellation flow not built yet.
 3. SMS/WhatsApp needed? (v1.1 already picks Resend + 2Factor; WhatsApp out of scope.)
 4. Delhivery B2C account: API access, pickup location, auto-pickup, rate card, Scan Push auth header.
+   *Interim shipping rate decided 2026-12-05: free at ₹999+, flat ₹79 below* (ADR-016).
 5. Cancellation / return / replacement / refund / damaged-item policies.
 6. GST/HSN, invoice numbering and tax rules per category (confirm with accountant).
 7. One admin role, or separate inventory/order-support roles?
@@ -400,3 +428,117 @@ Template:
 - **Note:** Written as ADR-011 on the `fata-kaccha` branch; renumbered on merge because
   ADR-011/012 were already taken (Resend email, catalog APIs).
 - **Why:** Project owner request.
+
+### ADR-014 — `/shop` listing page with URL-driven filters and pagination
+- **Date:** 2026-12-04 · **Status:** Accepted
+- **Decision:** `src/app/(store)/shop/page.tsx` lists all products. Filter, sort and page
+  state live in the URL (`?q=&category=&age=&brand=a,b&price=500-1000&inStock=true&sort=&page=`),
+  validated with the catalog Zod schema; invalid values are dropped instead of erroring, and a
+  page past the end redirects to the last page. The server renders results through the catalog
+  service (live prices/stock); filters update the URL in a React transition so the grid dims
+  instead of blanking. Page size 12; numbered pagination is plain links. Shop components live
+  in `src/components/shop/` and reuse Deepti's header/footer. `/shop/[slug]` shows one
+  product (gallery, variant picker with live price/stock/SKU, highlights, details, more from
+  the category); drafts, archived and unknown slugs render not-found. The header's "Shop all"
+  highlight is a `current` prop, not `usePathname()`, so dynamic routes stay prerenderable. API gained
+  `ageGroup` (overlap of a toy's age range with a band) and cached per-age counts.
+  Each card has a cart button: one-option toys go into Deepti's browser-only bag preview
+  (keyed by the cheapest variant's id, new `ProductCard.variantId`, quantity capped at
+  low-stock `stockLeft`); multi-option toys link to their page ("Choose options"); sold-out
+  toys show a disabled button. Once a toy is in the bag the button becomes a `− qty +`
+  stepper (a bin at 1; + stops at the cap), and adding no longer opens the bag drawer.
+  The server-side cart (RFC §6.3) replaces the preview later.
+- **Why:** Project owner request: keep the landing page as designed and add a shop page.
+
+### ADR-015 — `/checkout` review step on top of the browser bag
+- **Date:** 2026-12-05 · **Status:** Accepted
+- **Decision:** `src/app/(store)/checkout/page.tsx` lets the shopper review the order before
+  payment, then suggests more toys ("Little extras under ₹500", "More toys to explore"; live
+  catalog, in-stock only, hiding toys already in the bag).
+  - The bag (Deepti's preview in `StorefrontProvider`) is now stored in `localStorage`
+    (`src/components/storefront/bag-store.ts`, read with `useSyncExternalStore`), so it
+    survives navigation and syncs across tabs. Stored data is validated on read.
+  - Stored prices are never trusted for totals (rule 5). The review calls the
+    `checkBag` Server Action (Zod-validated ≤50 ids, `catalog.read` rate limit), which reads
+    `getBagVariants()` live: price, MRP, stock, `maxQty` = min(stock, `MAX_LINE_QTY` 10).
+    The page flags price changes, lowers quantities above stock, and marks sold-out,
+    unpublished and sample (landing-page) items as not orderable and leaves them out of the total.
+  - Shipping shows "Free" at ₹999+ (the storefront's existing promise), otherwise
+    "Calculated at payment"; real rates wait on RFC §17.1 #4. "Continue to payment" is
+    disabled until Razorpay is wired; account vs guest checkout (§17.1 #1) is not decided here.
+  - The bag drawer's "Proceed to checkout" links to `/checkout`.
+- **Why:** Project owner request: a page to double-check the order and explore more toys.
+
+### ADR-016 — Checkout: sign-in, saved addresses with Google Maps, Razorpay and COD
+- **Date:** 2026-12-05 · **Status:** Accepted
+- **Owner decisions (RFC §17.1):** #1 account required at checkout; #2 COD supported with a
+  ₹49 fee for orders up to ₹5,000 (subtotal + shipping); #4 interim shipping: free at ₹999+,
+  flat ₹79 below, until Delhivery rates are wired. Constants in `src/modules/checkout/constants.ts`.
+- **Flow (`/checkout`):** 1 delivery address → 2 payment method (UPI, card, net banking, COD)
+  → 3 review items → Place order / Pay. Signed-out shoppers go to `/login?next=/checkout`
+  (validated `next`, `src/lib/next-path.ts`; email, phone, Google and sign-up all honour it).
+- **Addresses** (`src/modules/addresses/`): Amazon India's fields (country, full name, +91
+  mobile, PIN code, flat/building, area/street, landmark, city, state from a fixed list,
+  Home/Work/Other, default, delivery instructions) plus lat/lng from the map. Zod-validated
+  on the server, owner-scoped, max 20, first one becomes default. Saved to the account
+  (`Address`); orders keep an immutable `deliveryAddressSnapshot`.
+- **Google Maps** (`src/server/providers/google-maps.ts`): Places API (New) autocomplete +
+  place details (one billing session token), Geocoding for "use my current location" and
+  PIN code → city/state. Called only from Server Actions behind sign-in and a per-user rate
+  limit (`maps.lookup` 90/min), so `GOOGLE_MAPS_API_KEY` never reaches the browser. Without a
+  key the search box is hidden and the form works by hand.
+- **Orders** (`src/modules/checkout/service.ts`): `placeOrder` re-reads variants/prices and
+  the address, prices with the shared `priceOrder` (integer paise), then in one transaction
+  creates the order, item snapshots and conditional reservations (`onHand - reserved >= qty`).
+  Idempotent: browser attempt key + fingerprint of items/address/method → same order on
+  double-click or retry. COD commits stock and confirms in the same transaction (+ outbox
+  `order.confirmed`). Online: after commit, create the Razorpay order and a `PaymentAttempt`;
+  if Razorpay fails, cancel and release immediately.
+- **Payments:** Razorpay Standard Checkout opened with `prefill.method` for the chosen mode.
+  `verifyPayment` checks the HMAC against the server-stored Razorpay order id, then fetches
+  the payment from Razorpay; `/api/webhooks/razorpay` verifies the raw-body signature,
+  dedupes on event id (`WebhookEvent`), answers 200 and processes in `after()`. Both go
+  through `applyPaymentState`, which locks the order row: capture commits stock once and
+  confirms; duplicates and older events can't regress a capture; amount mismatches are held
+  and audited; a payment captured after the hold expired re-takes stock if it's there,
+  otherwise the order stays cancelled with a `payment.captured_without_stock` audit entry
+  (refund needed).
+- **Expiry:** online holds last 15 minutes. `releaseExpiredReservations` runs from the
+  Inngest cron `inventory-reservation-expire` (every 5 min) and at the start of each checkout;
+  it skips orders with an authorized/captured payment.
+- **Schema:** migration `014_checkout`: `PaymentMethod` enum, `Order.paymentMethod`,
+  `Order.codFeePaise`, `PaymentAttempt.method`, `Address.deliveryInstructions/latitude/longitude`.
+- **Also:** `/checkout/success?order=` (owner only; refreshes itself while a payment settles);
+  `/account` lists only placed orders (COD, or online with an authorized/captured payment);
+  dev-only verified test shopper in the seed (`DEV_TEST_CUSTOMER`, never in production).
+- **Not done:** confirmation email/shipment (outbox dispatcher), refunds, COD cancellation,
+  account address book, live Delhivery rates/serviceability, GST split (prices tax-inclusive).
+- **Why:** Project owner request; RFC §6.1, §6.5, §6.6, §8, §9.2, §9.3, §10, §12.
+
+
+### ADR-017 — Product page: carousel, favourites, buy box, details tabs, reviews
+- **Date:** 2026-12-05 · **Status:** Accepted
+- **Decision:** `/shop/[slug]` follows the owner's product-page design:
+  - **Gallery** (`product-gallery.tsx`): carousel with arrows, swipe, arrow keys, dots and
+    thumbnails, hover-to-zoom. Toys with one photo show Full / Close-up / Detail views of
+    it (as in the design) until more photography is uploaded.
+  - **Favourites:** heart on the photo. Stored on the device (`favourites-store.ts`,
+    localStorage, synced across tabs) and shared with the landing page's wishlist. Saving
+    to the account waits on the wishlist table (TSE-DB-001 §12).
+  - **Buy box** (`buy-box.tsx`): live price/stock, option picker, quantity (capped by stock
+    and what's already in the bag), Add to cart, and Buy now (puts that quantity in the bag
+    and goes to `/checkout`, which prices everything again on the server).
+  - **Details tabs:** Play guide, About this toy, What's in the box, Safety & specs. New
+    `Product` JSON columns `playSteps`, `boxContents`, `specifications`, `safetyNotes`;
+    tabs without data are hidden; specs always include age/category/brand. Deepti's
+    illustrative details were seeded for her 8 toys (confirm before launch).
+  - **Reviews** (`src/modules/reviews/`, owner request; resolves the reviews item of
+    TSE-DB-001 §12): `Review` (1–5 stars, optional headline, 10–2,000 char body, one per
+    customer per product, editing replaces it, `PUBLISHED`/`HIDDEN`). Any signed-in customer
+    can review; "Verified purchase" when they have a confirmed order containing the product.
+    Authors show as first name + last initial. Read live (not cached). Summary (average,
+    count, 5→1 histogram that filters), "Top" (verified, then stars, then newest) or
+    "Most recent", 5 per page. Writes are rate limited (`reviews.write` 10/10 min).
+  - The dev seed adds 8 clearly marked fixture reviews from `.test` accounts; the seed
+    refuses to run in production.
+- **Why:** Project owner request (Amazon-style product page).

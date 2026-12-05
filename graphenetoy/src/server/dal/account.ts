@@ -8,12 +8,20 @@ import { prisma } from "@/lib/prisma";
  * from a verified session (requireUser), never from the request. Private data: never cache.
  */
 
-const ACTIVE_STATUSES: OrderStatus[] = ["PENDING_PAYMENT", "CONFIRMED", "PROCESSING", "READY_TO_SHIP", "SHIPPED"];
+const ACTIVE_STATUSES: OrderStatus[] = ["CONFIRMED", "PROCESSING", "READY_TO_SHIP", "SHIPPED"];
+
+/**
+ * Orders the shopper actually placed: COD orders, and online orders whose payment went
+ * through. Checkouts abandoned before paying (pending or expired) aren't orders to them.
+ */
+const PLACED_ORDER = {
+  OR: [{ paymentMethod: "COD" as const }, { paymentAttempts: { some: { status: { in: ["CAPTURED" as const, "AUTHORIZED" as const] } } } }],
+};
 
 export async function getAccountOverview(userId: string) {
   const [orders, orderCount, activeOrderCount, addressCount, defaultAddress] = await Promise.all([
     prisma.order.findMany({
-      where: { userId },
+      where: { userId, ...PLACED_ORDER },
       orderBy: { createdAt: "desc" },
       take: 5,
       select: {
@@ -27,7 +35,7 @@ export async function getAccountOverview(userId: string) {
         },
       },
     }),
-    prisma.order.count({ where: { userId } }),
+    prisma.order.count({ where: { userId, ...PLACED_ORDER } }),
     prisma.order.count({ where: { userId, status: { in: ACTIVE_STATUSES } } }),
     prisma.address.count({ where: { userId } }),
     prisma.address.findFirst({

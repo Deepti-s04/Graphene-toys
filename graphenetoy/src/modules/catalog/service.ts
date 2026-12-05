@@ -4,10 +4,13 @@ import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { notFound } from "@/server/api/errors";
 import { catalogCacheLife, catalogTags } from "./cache";
-import { activeCategoryExists, queryProductCards, type ProductCardRow } from "./queries";
+import { activeCategoryExists, countProductsByAgeGroup, queryProductCards, type ProductCardRow } from "./queries";
+import type { AgeGroup } from "./schemas";
 import type { ProductListQuery } from "./schemas";
+import { MAX_LINE_QTY } from "./constants";
 import type {
   Availability,
+  BagVariantDto,
   BrandDto,
   CategoryNode,
   CategoryRef,
@@ -81,6 +84,7 @@ function toProductCard(row: ProductCardRow): ProductCard {
     ageMax: row.ageMax,
     price: money(row.minPrice, row.mrpPaise, row.currency),
     priceVaries: row.maxPrice > row.minPrice,
+    variantId: row.variantId,
     variantCount: row.variantCount,
     availability: availabilityOf(row.available),
     image: row.imageUrl
@@ -153,9 +157,18 @@ async function getProductContent(slug: string): Promise<ProductContent | null> {
     name: product.name,
     shortDescription: product.shortDescription,
     description: product.description,
-    highlights: Array.isArray(product.highlights)
-      ? product.highlights.filter((item): item is string => typeof item === "string")
+    highlights: stringList(product.highlights),
+    playSteps: stringList(product.playSteps),
+    boxContents: stringList(product.boxContents),
+    specifications: Array.isArray(product.specifications)
+      ? product.specifications.flatMap((item) =>
+          item && typeof item === "object" && !Array.isArray(item) &&
+          typeof item.label === "string" && typeof item.value === "string"
+            ? [{ label: item.label, value: item.value }]
+            : [],
+        )
       : [],
+    safetyNotes: stringList(product.safetyNotes),
     ageMin: product.ageMin,
     ageMax: product.ageMax,
     category: { slug: product.category.slug, name: product.category.name },
@@ -191,6 +204,11 @@ async function categoryPath(leaf: { slug: string; name: string; parentId: string
   return path;
 }
 
+/** A JSON column that should hold string[]; anything else is ignored. */
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.trim() !== "") : [];
+}
+
 function toAttributes(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const out: Record<string, string> = {};
@@ -214,11 +232,66 @@ function variantOptions(all: Record<string, string>[]): Record<string, string[]>
 }
 
 // ---------------------------------------------------------------------------
+// Bag / checkout
+// ---------------------------------------------------------------------------
+
+/**
+ * Live snapshot of the variants in a shopper's bag. Uncached: the checkout review must
+ * show today's price and stock (RFC §4.3, §9.1). Order of the input is kept; unknown or
+ * no-longer-sellable ids are dropped so the UI can flag them.
+ */
+export async function getBagVariants(variantIds: string[]): Promise<BagVariantDto[]> {
+  if (variantIds.length === 0) return [];
+
+  const variants = await prisma.productVariant.findMany({
+    where: { id: { in: variantIds }, isActive: true, product: LISTABLE_PRODUCT },
+    include: {
+      inventory: { select: { onHand: true, reserved: true } },
+      images: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }], take: 1 },
+      product: {
+        select: {
+          slug: true,
+          name: true,
+          images: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }], take: 1 },
+          _count: { select: { variants: { where: { isActive: true } } } },
+        },
+      },
+    },
+  });
+
+  const byId = new Map(variants.map((variant) => [variant.id, variant]));
+  return variantIds.flatMap((id) => {
+    const variant = byId.get(id);
+    if (!variant) return [];
+    const available = Math.max((variant.inventory?.onHand ?? 0) - (variant.inventory?.reserved ?? 0), 0);
+    const image = variant.images[0] ?? variant.product.images[0] ?? null;
+    const attributes = Object.values(toAttributes(variant.attributes));
+    const optionLabel =
+      variant.product._count.variants > 1 ? attributes.join(" · ") || variant.name || null : null;
+    return [
+      {
+        variantId: variant.id,
+        productSlug: variant.product.slug,
+        productName: variant.product.name,
+        optionLabel,
+        sku: variant.sku,
+        image: image
+          ? { url: image.imageUrl, alt: image.altText ?? variant.product.name, width: image.width, height: image.height }
+          : null,
+        price: money(variant.sellingPricePaise, variant.mrpPaise, variant.currency),
+        availability: availabilityOf(available),
+        maxQty: Math.min(available, MAX_LINE_QTY),
+      },
+    ];
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Categories and brands
 // ---------------------------------------------------------------------------
 
 /** Published products that can be bought (≥1 active variant) in active categories/brands. */
-const LISTABLE_PRODUCT: Prisma.ProductWhereInput = {
+export const LISTABLE_PRODUCT: Prisma.ProductWhereInput = {
   status: "PUBLISHED",
   variants: { some: { isActive: true } },
   category: { isActive: true },
@@ -292,3 +365,10 @@ export async function listBrands(): Promise<BrandDto[]> {
   return brands.map(({ id, ...brand }) => ({ ...brand, productCount: countByBrand.get(id) ?? 0 }));
 }
 
+/** Toys per age band for the home page. Cached like the category tree. */
+export async function getAgeGroupCounts(): Promise<Record<AgeGroup, number>> {
+  "use cache";
+  cacheTag(catalogTags.all, catalogTags.categories);
+  cacheLife(catalogCacheLife);
+  return countProductsByAgeGroup();
+}

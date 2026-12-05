@@ -47,6 +47,8 @@ export type ProductCard = {
   /** Cheapest active variant. `priceVaries` means other variants cost more ("From ₹…"). */
   price: Money;
   priceVaries: boolean;
+  /** The cheapest active variant (the one `price` describes). */
+  variantId: string;
   variantCount: number;
   /** Across all active variants: in stock if any variant can be bought. */
   availability: Availability;
@@ -82,6 +84,11 @@ export type ProductDetail = {
   shortDescription: string | null;
   description: string;
   highlights: string[];
+  /** Product page tabs (ADR-017). Empty when the product has none. */
+  playSteps: string[];
+  boxContents: string[];
+  specifications: { label: string; value: string }[];
+  safetyNotes: string[];
   ageMin: number | null;
   ageMax: number | null;
   category: CategoryRef;
@@ -115,4 +122,23 @@ export type BrandDto = {
   name: string;
   logoUrl: string | null;
   productCount: number;
+};
+
+/**
+ * One variant as the bag/checkout needs it, read live (never cached): current price,
+ * stock and the most the shopper can take. Variants that are inactive, unpublished or
+ * unknown are simply left out of the response.
+ */
+export type BagVariantDto = {
+  variantId: string;
+  productSlug: string;
+  productName: string;
+  /** e.g. "Sky Blue" or "80 pieces"; null when the product has only one option. */
+  optionLabel: string | null;
+  sku: string;
+  image: ImageDto | null;
+  price: Money;
+  availability: Availability;
+  /** min(sellable stock, MAX_LINE_QTY); 0 when sold out. */
+  maxQty: number;
 };

@@ -15,6 +15,10 @@ export const ERROR_STATUS = {
   INTERNAL_ERROR: 500,
   /** The email provider rejected or failed the send; safe to retry later. */
   EMAIL_NOT_SENT: 503,
+  /** The payment couldn't be confirmed (bad signature, failed or not yet captured). */
+  PAYMENT_NOT_VERIFIED: 402,
+  /** A provider (Razorpay, Google Maps) isn't configured or didn't answer; retry later. */
+  SERVICE_UNAVAILABLE: 503,
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_STATUS;

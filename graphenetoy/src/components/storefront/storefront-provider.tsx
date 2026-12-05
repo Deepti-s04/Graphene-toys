@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, use, useRef, useState, type ReactNode } from "react";
+import { createContext, use, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import {
   SAMPLE_TOYS,
@@ -9,13 +9,22 @@ import {
   type SampleToy,
 } from "@/modules/catalog/sample-toys";
 
+import { getBagSnapshot, getServerBagSnapshot, subscribeBag, updateBag, type BagItem } from "./bag-store";
+import {
+  getFavouritesSnapshot,
+  getServerFavouritesSnapshot,
+  subscribeFavourites,
+  toggleFavourite,
+} from "./favourites-store";
+
 // Landing-page UI state: filters, search, wishlist, bag drawer and toast.
-// The bag here is a browser-only preview. The real cart is server-side (RFC §6.3) and
+// The bag here is a browser-only preview, saved in localStorage (bag-store.ts). The real cart is server-side (RFC §6.3) and
 // lands with the cart module; prices and totals will then come from the server.
 
 export type AgeFilter = AgeGroup | "all";
 export type CategoryFilter = Category | "all";
-export type BagLine = { toy: SampleToy; qty: number };
+export type { BagItem };
+export type BagLine = { toy: BagItem; qty: number };
 
 type StorefrontContextValue = {
   toys: SampleToy[];
@@ -26,6 +35,8 @@ type StorefrontContextValue = {
   surpriseId: string | null;
   wishlist: ReadonlySet<string>;
   bag: BagLine[];
+  /** False until the saved bag has been read in the browser (always false on the server). */
+  bagReady: boolean;
   bagCount: number;
   bagOpen: boolean;
   bagBump: number;
@@ -40,6 +51,13 @@ type StorefrontContextValue = {
   resetFilters: () => void;
   pickSurpriseToy: () => void;
   addToBag: (id: string) => void;
+  /** Adds a catalogue item (keyed by variant id) that isn't one of the sample toys. */
+  /** Adds `quantity` (default 1) of a catalogue item, keyed by variant id. */
+  addItemToBag: (item: BagItem, options?: { openBag?: boolean; quantity?: number; silent?: boolean }) => void;
+  /** Short message in the corner toast. */
+  showToast: (message: string) => void;
+  /** Refreshes a catalogue item's details (price, stock cap) without changing its quantity. */
+  syncBagItems: (items: BagItem[]) => void;
   changeQty: (id: string, delta: number) => void;
   openBag: () => void;
   closeBag: () => void;
@@ -64,8 +82,8 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState("");
   const [wishlistOnly, setWishlistOnly] = useState(false);
   const [surpriseId, setSurpriseId] = useState<string | null>(null);
-  const [wishlist, setWishlist] = useState<ReadonlySet<string>>(() => new Set());
-  const [bagQty, setBagQty] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const wishlist = useSyncExternalStore(subscribeFavourites, getFavouritesSnapshot, getServerFavouritesSnapshot);
+  const bagState = useSyncExternalStore(subscribeBag, getBagSnapshot, getServerBagSnapshot);
   const [bagOpen, setBagOpen] = useState(false);
   const [bagBump, setBagBump] = useState(0);
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
@@ -88,8 +106,8 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
   const filterKey = [age, category, wishlistOnly, needle, surpriseId].join("|");
 
   const bag: BagLine[] = [];
-  for (const [id, qty] of bagQty) {
-    const toy = toys.find((t) => t.id === id);
+  for (const [id, qty] of bagState.qty) {
+    const toy = toys.find((t) => t.id === id) ?? bagState.items.get(id);
     if (toy) bag.push({ toy, qty });
   }
   const bagCount = bag.reduce((sum, line) => sum + line.qty, 0);
@@ -127,21 +145,18 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
   }
 
   function toggleWishlist(id: string) {
-    setWishlist((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    toggleFavourite(id);
   }
 
+
   function changeQty(id: string, delta: number) {
-    setBagQty((current) => {
-      const next = new Map(current);
-      const qty = (next.get(id) ?? 0) + delta;
-      if (qty <= 0) next.delete(id);
-      else next.set(id, qty);
-      return next;
+    updateBag(({ qty, items }) => {
+      const next = new Map(qty);
+      const max = items.get(id)?.maxQty ?? Infinity;
+      const value = Math.min((next.get(id) ?? 0) + delta, max);
+      if (value <= 0) next.delete(id);
+      else next.set(id, value);
+      return { qty: next, items };
     });
   }
 
@@ -153,6 +168,29 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
     setBagOpen(true);
   }
 
+  function addItemToBag(
+    item: BagItem,
+    { openBag = true, quantity = 1, silent = false }: { openBag?: boolean; quantity?: number; silent?: boolean } = {},
+  ) {
+    updateBag(({ qty, items }) => {
+      const nextQty = new Map(qty);
+      const value = Math.min((nextQty.get(item.id) ?? 0) + quantity, item.maxQty ?? Infinity);
+      if (value > 0) nextQty.set(item.id, value);
+      return { qty: nextQty, items: new Map(items).set(item.id, item) };
+    });
+    setBagBump((n) => n + 1);
+    if (!silent) showToast(`Added ${item.name} to your bag`);
+    if (openBag) setBagOpen(true);
+  }
+
+  function syncBagItems(updates: BagItem[]) {
+    updateBag(({ qty, items }) => {
+      const nextItems = new Map(items);
+      for (const item of updates) if (qty.has(item.id)) nextItems.set(item.id, item);
+      return { qty, items: nextItems };
+    });
+  }
+
   const value: StorefrontContextValue = {
     toys,
     age,
@@ -162,6 +200,7 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
     surpriseId,
     wishlist,
     bag,
+    bagReady: bagState.ready,
     bagCount,
     bagOpen,
     bagBump,
@@ -176,6 +215,9 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
     resetFilters,
     pickSurpriseToy,
     addToBag,
+    addItemToBag,
+    showToast,
+    syncBagItems,
     changeQty,
     openBag: () => setBagOpen(true),
     closeBag: () => setBagOpen(false),

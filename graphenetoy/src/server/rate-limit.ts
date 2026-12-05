@@ -24,6 +24,16 @@ export const RATE_LIMITS = {
   "auth.verification-email.email": { requests: 10, window: "10 m" },
   /** Actual sends per account, after the password is proven: stops inbox flooding. */
   "auth.verification-email.send": { requests: 3, window: "15 m" },
+  /** Placing orders, per user: each one reserves stock and may create a Razorpay order. */
+  "checkout.place": { requests: 10, window: "10 m" },
+  /** Payment confirmation calls, per user. */
+  "checkout.verify": { requests: 30, window: "10 m" },
+  /** Writing, editing or deleting reviews, per user. */
+  "reviews.write": { requests: 10, window: "10 m" },
+  /** Saving addresses, per user. */
+  "account.address": { requests: 20, window: "10 m" },
+  /** Google Maps lookups (autocomplete, place, reverse geocode, PIN code), per user: billed per call. */
+  "maps.lookup": { requests: 90, window: "1 m" },
 } as const satisfies Record<string, Policy>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;
@@ -54,8 +64,13 @@ function getLimiter(name: RateLimitName): Ratelimit | null {
 
 /** Best-effort client identity. On Vercel the first X-Forwarded-For entry is the client. */
 export function clientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || request.headers.get("x-real-ip") || "unknown";
+  return clientIpFromHeaders(request.headers);
+}
+
+/** Same as `clientIp`, for Server Actions, which get headers from `headers()` instead. */
+export function clientIpFromHeaders(headers: Headers): string {
+  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwarded || headers.get("x-real-ip") || "unknown";
 }
 
 /** Throws RATE_LIMITED (429 + Retry-After) when `identifier` is over the policy. */

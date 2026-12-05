@@ -1,7 +1,7 @@
 import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import type { ProductListQuery } from "./schemas";
+import { AGE_GROUPS, AGE_GROUP_KEYS, type AgeGroup, type ProductListQuery } from "./schemas";
 import type { ProductSort } from "./types";
 
 /**
@@ -28,6 +28,7 @@ export type ProductCardRow = {
   maxPrice: number;
   mrpPaise: number;
   currency: string;
+  variantId: string;
   variantCount: number;
   available: number;
   imageUrl: string | null;
@@ -69,6 +70,7 @@ const FROM_PRODUCTS = Prisma.sql`
       MAX(pv."sellingPricePaise")::int AS "maxPrice",
       (array_agg(pv."mrpPaise" ORDER BY pv."sellingPricePaise", pv."id"))[1]::int AS "mrpPaise",
       (array_agg(pv."currency" ORDER BY pv."sellingPricePaise", pv."id"))[1] AS "currency",
+      (array_agg(pv."id" ORDER BY pv."sellingPricePaise", pv."id"))[1] AS "variantId",
       COUNT(*)::int AS "variantCount",
       COALESCE(SUM(GREATEST(COALESCE(i."onHand", 0) - COALESCE(i."reserved", 0), 0)), 0)::int AS "available"
     FROM "ProductVariant" pv
@@ -116,6 +118,11 @@ function whereClause(query: ProductListQuery, tsQuery: string | null) {
     conditions.push(Prisma.sql`(p."ageMin" IS NULL OR p."ageMin" <= ${query.age})`);
     conditions.push(Prisma.sql`(p."ageMax" IS NULL OR p."ageMax" >= ${query.age})`);
   }
+  if (query.ageGroup) {
+    const band = AGE_GROUPS[query.ageGroup];
+    conditions.push(Prisma.sql`(p."ageMin" IS NULL OR p."ageMin" <= ${band.max})`);
+    conditions.push(Prisma.sql`(p."ageMax" IS NULL OR p."ageMax" >= ${band.min})`);
+  }
   if (query.inStock) {
     conditions.push(Prisma.sql`v."available" > 0`);
   }
@@ -152,7 +159,7 @@ export async function queryProductCards(
         p."id", p."slug", p."name", p."shortDescription", p."ageMin", p."ageMax",
         c."slug" AS "categorySlug", c."name" AS "categoryName",
         b."slug" AS "brandSlug", b."name" AS "brandName",
-        v."minPrice", v."maxPrice", v."mrpPaise", v."currency", v."variantCount", v."available",
+        v."minPrice", v."maxPrice", v."mrpPaise", v."currency", v."variantId", v."variantCount", v."available",
         img."imageUrl", img."altText" AS "imageAlt", img."width" AS "imageWidth", img."height" AS "imageHeight",
         ${rank} AS "rank"
       ${FROM_PRODUCTS}
@@ -174,4 +181,18 @@ export async function queryProductCards(
 export async function activeCategoryExists(slug: string): Promise<boolean> {
   const found = await prisma.category.findFirst({ where: { slug, isActive: true }, select: { id: true } });
   return found !== null;
+}
+
+/** Listable products per age band, in one pass (a toy counts in every band it overlaps). */
+export async function countProductsByAgeGroup(): Promise<Record<AgeGroup, number>> {
+  const columns = AGE_GROUP_KEYS.map((key) => {
+    const band = AGE_GROUPS[key];
+    return Prisma.sql`COUNT(*) FILTER (WHERE (p."ageMin" IS NULL OR p."ageMin" <= ${band.max})
+      AND (p."ageMax" IS NULL OR p."ageMax" >= ${band.min}))::int AS ${Prisma.raw(`"${key}"`)}`;
+  });
+  const rows = await prisma.$queryRaw<Record<AgeGroup, number>[]>`
+    SELECT ${Prisma.join(columns)}
+    ${FROM_PRODUCTS}
+    WHERE p."status" = 'PUBLISHED' AND c."isActive" = true AND (p."brandId" IS NULL OR b."isActive" = true)`;
+  return rows[0];
 }

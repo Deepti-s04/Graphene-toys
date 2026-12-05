@@ -48,6 +48,10 @@ const serverEnvSchema = z.object({
   RAZORPAY_KEY_SECRET: optionalString,
   RAZORPAY_WEBHOOK_SECRET: optionalString,
 
+  // Google Maps Platform: Places API (New) + Geocoding API, called from the server only
+  // (src/server/providers/google-maps.ts). Restrict the key to those two APIs.
+  GOOGLE_MAPS_API_KEY: optionalString,
+
   // Delhivery B2C
   DELHIVERY_API_TOKEN: optionalString,
   DELHIVERY_BASE_URL: optionalUrl,

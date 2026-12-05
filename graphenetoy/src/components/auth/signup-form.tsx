@@ -7,6 +7,7 @@ import { signUp } from "@/lib/auth-client";
 import { requestVerificationEmail, type VerificationEmailOutcome } from "@/lib/verification-email-client";
 import { Button } from "@/components/ui/button";
 import { FormAlert, TextField } from "./primitives";
+import { nextPathFromLocation } from "@/lib/next-path";
 
 type Created = { email: string; outcome: VerificationEmailOutcome };
 
@@ -30,7 +31,7 @@ export function SignupForm() {
       name: String(form.get("name")).trim(),
       email,
       password,
-      callbackURL: "/",
+      callbackURL: nextPathFromLocation(),
     });
 
     if (error) {

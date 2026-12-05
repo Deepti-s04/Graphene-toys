@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { PartyPopper, X } from "lucide-react";
 import { useEffect } from "react";
 
@@ -56,14 +57,18 @@ export function BagDrawer() {
             ) : (
               bag.map(({ toy, qty }) => (
                 <div key={toy.id} className="flex items-center gap-4 rounded-lg bg-light-surface-container-low p-3">
-                  <Image
-                    src={toy.image}
-                    alt={toy.name}
-                    width={128}
-                    height={128}
-                    style={{ objectPosition: toy.imagePosition }}
-                    className="h-16 w-16 shrink-0 rounded-md bg-light-surface-container-lowest object-cover"
-                  />
+                  {toy.image ? (
+                    <Image
+                      src={toy.image}
+                      alt={toy.name}
+                      width={128}
+                      height={128}
+                      style={{ objectPosition: toy.imagePosition }}
+                      className="h-16 w-16 shrink-0 rounded-md bg-light-surface-container-lowest object-cover"
+                    />
+                  ) : (
+                    <span aria-hidden="true" className="h-16 w-16 shrink-0 rounded-md bg-amber-100" />
+                  )}
                   <div className="min-w-0 flex-1">
                     <h4 className="font-headline text-title-md text-light-on-surface">{toy.name}</h4>
                     <p className="font-mono text-mono-md text-light-on-surface-variant tabular-nums">
@@ -75,7 +80,7 @@ export function BagDrawer() {
                       −
                     </QtyButton>
                     <span className="w-5 text-center font-mono text-mono-md tabular-nums">{qty}</span>
-                    <QtyButton label={`Increase ${toy.name} quantity`} onClick={() => changeQty(toy.id, 1)}>
+                    <QtyButton label={`Increase ${toy.name} quantity`} onClick={() => changeQty(toy.id, 1)} disabled={toy.maxQty !== undefined && qty >= toy.maxQty}>
                       +
                     </QtyButton>
                   </div>
@@ -91,26 +96,39 @@ export function BagDrawer() {
             <span className="font-headline text-title-lg text-light-on-surface tabular-nums">{formatInr(subtotal)}</span>
           </div>
           <p className="font-body text-label-sm text-light-tertiary">Shipping and taxes are calculated at checkout.</p>
-          <button
-            type="button"
-            onClick={closeBag}
-            className="w-full rounded-full bg-light-primary py-3 font-body text-label-lg text-light-on-primary transition-colors duration-[120ms] hover:bg-light-primary-container"
-          >
-            Proceed to checkout
-          </button>
+          {bag.length > 0 && (
+            <Link
+              href="/checkout"
+              onClick={closeBag}
+              className="w-full rounded-full bg-light-primary py-3 text-center font-body text-label-lg text-light-on-primary transition-colors duration-[120ms] hover:bg-light-primary-container"
+            >
+              Proceed to checkout
+            </Link>
+          )}
         </div>
       </aside>
     </>
   );
 }
 
-function QtyButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+function QtyButton({
+  label,
+  onClick,
+  disabled,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       aria-label={label}
-      className="flex h-7 w-7 items-center justify-center rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:bg-light-surface-container"
+      className="flex h-7 w-7 items-center justify-center rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:bg-light-surface-container disabled:opacity-35 disabled:hover:bg-transparent"
     >
       {children}
     </button>
