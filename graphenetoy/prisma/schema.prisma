@@ -44,6 +44,12 @@ enum OrderStatus {
   RETURNED
 }
 
+/// How the customer pays: online through Razorpay, or cash on delivery (ADR-016).
+enum PaymentMethod {
+  ONLINE
+  COD
+}
+
 enum PaymentProvider {
   RAZORPAY
 }
@@ -168,6 +174,7 @@ model User {
   createdPickupRequests PickupRequest[]
   notifications         Notification[]
   auditLogs             AuditLog[]
+  reviews               Review[]
 
   @@map("user")
 }
@@ -234,21 +241,26 @@ model CustomerProfile {
 }
 
 model Address {
-  id            String   @id @default(cuid())
-  userId        String
-  label         String?
-  recipientName String
-  phone         String
-  addressLine1  String
-  addressLine2  String?
-  landmark      String?
-  city          String
-  state         String
-  pincode       String
-  countryCode   String   @default("IN")
-  isDefault     Boolean  @default(false)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id                   String   @id @default(cuid())
+  userId               String
+  label                String?
+  recipientName        String
+  phone                String
+  addressLine1         String
+  addressLine2         String?
+  landmark             String?
+  city                 String
+  state                String
+  pincode              String
+  countryCode          String   @default("IN")
+  isDefault            Boolean  @default(false)
+  /// Free-text note for the courier (gate code, timings).
+  deliveryInstructions String?
+  /// From Google Maps when the address was picked on the map / autocomplete.
+  latitude             Float?
+  longitude            Float?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -300,6 +312,11 @@ model Product {
   ageMin           Int?
   ageMax           Int?
   highlights       Json?
+  /// Product page tabs (ADR-017): string[] of exactly 3 steps, string[], {label,value}[], string[].
+  playSteps        Json?
+  boxContents      Json?
+  specifications   Json?
+  safetyNotes      Json?
   status           ProductStatus @default(DRAFT)
   publishedAt      DateTime?
   createdAt        DateTime      @default(now())
@@ -309,6 +326,7 @@ model Product {
   brand    Brand?           @relation(fields: [brandId], references: [id], onDelete: Restrict)
   variants ProductVariant[]
   images   ProductImage[]
+  reviews  Review[]
 
   @@index([status, categoryId])
   @@index([status, brandId])
@@ -447,23 +465,25 @@ model CartItem {
 // ===========================================================================
 
 model Order {
-  id                      String      @id @default(cuid())
-  orderNumber             String      @unique
+  id                      String        @id @default(cuid())
+  orderNumber             String        @unique
   userId                  String
-  status                  OrderStatus @default(PENDING_PAYMENT)
+  status                  OrderStatus   @default(PENDING_PAYMENT)
+  paymentMethod           PaymentMethod @default(ONLINE)
   subtotalPaise           Int
-  discountPaise           Int         @default(0)
-  shippingPaise           Int         @default(0)
-  taxPaise                Int         @default(0)
+  discountPaise           Int           @default(0)
+  shippingPaise           Int           @default(0)
+  codFeePaise             Int           @default(0)
+  taxPaise                Int           @default(0)
   totalPaise              Int
-  currency                String      @default("INR")
+  currency                String        @default("INR")
   deliveryAddressSnapshot Json
   shippingQuoteSnapshot   Json?
   couponCodeSnapshot      String?
   idempotencyKey          String?
   customerNote            String?
-  createdAt               DateTime    @default(now())
-  updatedAt               DateTime    @updatedAt
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
 
   user                  User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
   items                 OrderItem[]
@@ -506,6 +526,8 @@ model PaymentAttempt {
   providerPaymentId String?
   amountPaise       Int
   currency          String          @default("INR")
+  /// Razorpay payment method once known: upi, card, netbanking, wallet, ...
+  method            String?
   status            PaymentStatus   @default(PENDING)
   failureCode       String?
   failureMessage    String?
@@ -725,4 +747,31 @@ model AuditLog {
   @@index([targetType, targetId, createdAt])
   @@index([actorId, createdAt])
   @@index([action, createdAt])
+}
+
+/// Shown on the product page unless hidden by an admin (ADR-017).
+enum ReviewStatus {
+  PUBLISHED
+  HIDDEN
+}
+
+/// One review per customer per product; editing replaces it (ADR-017).
+model Review {
+  id               String       @id @default(cuid())
+  productId        String
+  userId           String
+  rating           Int
+  title            String?
+  body             String
+  /// The author had a paid or COD-confirmed order containing this product when they wrote it.
+  verifiedPurchase Boolean      @default(false)
+  status           ReviewStatus @default(PUBLISHED)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, userId])
+  @@index([productId, status, createdAt])
 }

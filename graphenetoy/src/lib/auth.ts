@@ -2,10 +2,17 @@ import "server-only";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
+import { after } from "next/server";
 import { admin, lastLoginMethod, phoneNumber } from "better-auth/plugins";
 import { getEnv } from "./env";
 import { prisma } from "./prisma";
-import { sendEmail } from "@/server/providers/email";
+import {
+  RESET_PASSWORD_LINK_HOURS,
+  VERIFY_EMAIL_LINK_HOURS,
+  resetPasswordTemplate,
+  verifyEmailTemplate,
+} from "@/server/emails/templates";
+import { sendEmailNotification } from "@/server/services/notifications";
 import { sendSms } from "@/server/providers/sms";
 
 /**
@@ -18,6 +25,10 @@ import { sendSms } from "@/server/providers/sms";
  */
 
 const env = getEnv();
+
+/** Phone-only accounts get this placeholder email domain; never send mail to it. */
+const PHONE_PLACEHOLDER_EMAIL_DOMAIN = "@phone.graphenetoy.invalid";
+const isDeliverable = (email: string) => !email.endsWith(PHONE_PLACEHOLDER_EMAIL_DOMAIN);
 
 export const auth = betterAuth({
   secret: env.BETTER_AUTH_SECRET,
@@ -36,25 +47,45 @@ export const auth = betterAuth({
     enabled: true,
     requireEmailVerification: true,
     minPasswordLength: 8,
+    resetPasswordTokenExpiresIn: RESET_PASSWORD_LINK_HOURS * 60 * 60,
+    // A reset is often a "someone may have my password" moment: sign out everywhere.
+    revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
-      await sendEmail({
+      if (!isDeliverable(user.email)) return;
+      await sendEmailNotification({
+        templateKey: "auth.reset-password",
         to: user.email,
-        subject: "Reset your GrapheneToy password",
-        text: `Reset your password: ${url}`,
+        userId: user.id,
+        email: resetPasswordTemplate({ name: user.name, url }),
       });
     },
   },
 
   emailVerification: {
-    sendOnSignUp: true,
+    // Sign-up and sign-in don't send here: Better Auth sends after the response, so the
+    // form couldn't tell whether it worked. The forms call POST
+    // /api/account/verification-email instead, which sends inside the request and reports
+    // the real outcome (src/server/services/email-verification.ts).
+    sendOnSignUp: false,
+    sendOnSignIn: false,
     autoSignInAfterVerification: true,
+    expiresIn: VERIFY_EMAIL_LINK_HOURS * 60 * 60,
     sendVerificationEmail: async ({ user, url }) => {
-      await sendEmail({
+      if (!isDeliverable(user.email)) return;
+      await sendEmailNotification({
+        templateKey: "auth.verify-email",
         to: user.email,
-        subject: "Verify your GrapheneToy email",
-        text: `Verify your email: ${url}`,
+        userId: user.id,
+        email: verifyEmailTemplate({ name: user.name, url }),
       });
     },
+  },
+
+  advanced: {
+    // Auth emails are sent after the response (Next.js `after`): the response time no
+    // longer reveals whether an account exists, and Vercel keeps the function alive
+    // until the send finishes.
+    backgroundTasks: { handler: (task) => after(task) },
   },
 
   plugins: [

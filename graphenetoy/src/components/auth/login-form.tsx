@@ -4,10 +4,31 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LoaderCircle } from "lucide-react";
 import { authClient, signIn } from "@/lib/auth-client";
+import { requestVerificationEmail, type VerificationEmailOutcome } from "@/lib/verification-email-client";
 import { Button } from "@/components/ui/button";
 import { FormAlert, TextField } from "./primitives";
+import { nextPathFromLocation } from "@/lib/next-path";
 
 type Alert = { tone: "error" | "info"; text: string } | null;
+
+/** What to tell an unverified user, based on what the backend actually did. */
+function unverifiedAlert(outcome: VerificationEmailOutcome, email: string): Alert {
+  switch (outcome.kind) {
+    case "sent":
+      return {
+        tone: "info",
+        text: `Please verify your email first. We've sent a new link to ${email}. It works for ${outcome.expiresInHours} hours.`,
+      };
+    case "already_verified":
+      return { tone: "info", text: "Your email is now verified. Please sign in again." };
+    case "rate_limited":
+      return { tone: "info", text: `Please verify your email first. ${outcome.message}` };
+    case "not_sent":
+      return { tone: "error", text: `Please verify your email first. ${outcome.message}` };
+    default:
+      return { tone: "error", text: outcome.message };
+  }
+}
 
 export function LoginForm() {
   const router = useRouter();
@@ -31,17 +52,22 @@ export function LoginForm() {
 
     if (!error) {
       // Sign-in is a one-way door: back must not return to this form.
-      router.replace("/");
+      router.replace(nextPathFromLocation());
       router.refresh();
+      return;
+    }
+    if (error.code === "EMAIL_NOT_VERIFIED") {
+      // The password was right; send a fresh link and report what really happened.
+      const outcome = await requestVerificationEmail(email, String(form.get("password")));
+      setPending(false);
+      setAlert(unverifiedAlert(outcome, email));
       return;
     }
     setPending(false);
     setAlert({
       tone: "error",
       text:
-        error.code === "EMAIL_NOT_VERIFIED"
-          ? "Please verify your email first. We've sent you a new link."
-          : error.code === "INVALID_EMAIL_OR_PASSWORD"
+        error.code === "INVALID_EMAIL_OR_PASSWORD"
             ? "That email and password don't match. Check them and try again."
             : (error.message ?? "We couldn't sign you in. Please try again."),
     });

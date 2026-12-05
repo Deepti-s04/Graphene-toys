@@ -114,6 +114,159 @@
 
   /* ── Motion ────────────────────────────────────────────────────────── */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-card: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ── Storefront (Stitch homepage export) ─────────────────────────────
+     The landing page components use the Stitch class names (bg-light-primary,
+     font-headline, text-headline-lg …). They map onto the same design-system roles. */
+  --font-display: var(--font-heading);
+  --font-headline: var(--font-heading);
+  --font-title: var(--font-sans);
+  --font-body: var(--font-sans);
+  --font-label: var(--font-sans);
+
+  --color-light-primary: var(--ds-primary);
+  --color-light-on-primary: var(--ds-on-primary);
+  --color-light-primary-container: var(--ds-primary-container);
+  --color-light-secondary: var(--ds-secondary);
+  --color-light-on-secondary: var(--ds-on-secondary);
+  --color-light-secondary-container: var(--ds-secondary-container);
+  --color-light-on-secondary-container: var(--ds-on-secondary-container);
+  --color-light-secondary-fixed: #ffb4a9;
+  --color-light-tertiary: var(--ds-tertiary);
+  --color-light-surface: var(--ds-surface);
+  --color-light-surface-container-lowest: var(--ds-surface-container-lowest);
+  --color-light-surface-container-low: var(--ds-surface-container-low);
+  --color-light-surface-container: var(--ds-surface-container);
+  --color-light-on-surface: var(--ds-on-surface);
+  --color-light-on-surface-variant: var(--ds-on-surface-variant);
+  --color-light-outline: var(--ds-outline);
+  --color-light-outline-variant: var(--ds-outline-variant);
+  --color-light-inverse-surface: var(--ds-inverse-surface);
+  --color-light-inverse-on-surface: var(--ds-inverse-on-surface);
+
+  /* Headline roles are one step bolder than the Stitch export (700→800, 600→700). */
+  --text-display-lg: 48px;
+  --text-display-lg--line-height: 56px;
+  --text-display-lg--letter-spacing: -0.75px;
+  --text-display-lg--font-weight: 800;
+  --text-display-lg-mobile: 32px;
+  --text-display-lg-mobile--line-height: 38px;
+  --text-display-lg-mobile--letter-spacing: -0.5px;
+  --text-display-lg-mobile--font-weight: 800;
+  --text-headline-lg: 36px;
+  --text-headline-lg--line-height: 44px;
+  --text-headline-lg--letter-spacing: -0.5px;
+  --text-headline-lg--font-weight: 800;
+  --text-headline-lg-mobile: 28px;
+  --text-headline-lg-mobile--line-height: 34px;
+  --text-headline-lg-mobile--letter-spacing: -0.25px;
+  --text-headline-lg-mobile--font-weight: 800;
+  --text-headline-md: 24px;
+  --text-headline-md--line-height: 30px;
+  --text-headline-md--letter-spacing: -0.2px;
+  --text-headline-md--font-weight: 700;
+  --text-title-lg: 20px;
+  --text-title-lg--line-height: 26px;
+  --text-title-lg--font-weight: 700;
+  --text-title-md: 16px;
+  --text-title-md--line-height: 22px;
+  --text-title-md--font-weight: 600;
+  --text-body-lg: 16px;
+  --text-body-lg--line-height: 24px;
+  --text-body-lg--font-weight: 400;
+  --text-body-md: 14px;
+  --text-body-md--line-height: 21px;
+  --text-body-md--font-weight: 400;
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 20px;
+  --text-label-lg--letter-spacing: 0.1px;
+  --text-label-lg--font-weight: 600;
+  --text-label-sm: 12px;
+  --text-label-sm--line-height: 16px;
+  --text-label-sm--letter-spacing: 0.2px;
+  --text-label-sm--font-weight: 500;
+  --text-mono-md: 13px;
+  --text-mono-md--line-height: 18px;
+  --text-mono-md--font-weight: 600;
+
+  --animate-float-slow: float-slow 4s ease-in-out infinite;
+  --animate-wiggle: wiggle 2.6s ease-in-out infinite;
+  --animate-bounce-gentle: bounce-gentle 2.8s ease-in-out infinite;
+  --animate-spin-slow: spin-slow 14s linear infinite;
+  --animate-pop-in: pop-in 240ms cubic-bezier(0.2, 0, 0, 1) both;
+  --animate-cart-bump: cart-bump 260ms cubic-bezier(0.2, 0, 0, 1);
+  --animate-score-float: score-float 700ms cubic-bezier(0.2, 0, 0, 1) both;
+  --animate-bonk: bonk 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ── Storefront keyframes ─────────────────────────────────────────────── */
+@keyframes float-slow {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes wiggle {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+}
+@keyframes bounce-gentle {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.06); }
+}
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes pop-in {
+  0% { opacity: 0; transform: translateY(10px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes cart-bump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+@keyframes score-float {
+  0% { opacity: 0; transform: translate(-50%, 0) scale(0.8); }
+  20% { opacity: 1; transform: translate(-50%, -8px) scale(1.1); }
+  100% { opacity: 0; transform: translate(-50%, -40px) scale(1); }
+}
+@keyframes bonk {
+  0% { transform: scale(1, 1); }
+  35% { transform: scale(1.15, 0.75); }
+  100% { transform: scale(1, 1); }
+}
+/* Review wheel: hovering one card blurs and dims the rest. */
+.review-wheel:has(.review-card:hover, .review-card:focus-within) .review-card:not(:hover, :focus-within) {
+  filter: blur(3px) saturate(0.8);
+  opacity: 0.55;
+  scale: 0.95;
+}
+@keyframes marquee-scroll {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+@keyframes marquee-reverse {
+  0% { transform: translateX(-50%); }
+  100% { transform: translateX(0%); }
+}
+@utility animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 28s linear infinite;
+  &:hover { animation-play-state: paused; }
+}
+@utility animate-marquee-reverse {
+  display: flex;
+  width: max-content;
+  animation: marquee-reverse 34s linear infinite;
+  &:hover { animation-play-state: paused; }
+}
+html {
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
 }
 
 /* ── Typography scale ─────────────────────────────────────────────────────

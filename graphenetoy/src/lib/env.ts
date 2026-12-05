@@ -33,6 +33,12 @@ const serverEnvSchema = z.object({
   GOOGLE_CLIENT_ID: optionalString,
   GOOGLE_CLIENT_SECRET: optionalString,
 
+  // Resend transactional email (src/server/providers/email.ts). EMAIL_FROM must be a
+  // sender on a domain verified in Resend, e.g. "Graphene Toys <hello@mail.example.in>".
+  RESEND_API_KEY: optionalString,
+  EMAIL_FROM: optionalString,
+  EMAIL_REPLY_TO: z.email().optional(),
+
   // Inngest: not needed for the local Inngest Dev Server.
   INNGEST_EVENT_KEY: optionalString,
   INNGEST_SIGNING_KEY: optionalString,
@@ -41,6 +47,10 @@ const serverEnvSchema = z.object({
   RAZORPAY_KEY_ID: optionalString,
   RAZORPAY_KEY_SECRET: optionalString,
   RAZORPAY_WEBHOOK_SECRET: optionalString,
+
+  // Google Maps Platform: Places API (New) + Geocoding API, called from the server only
+  // (src/server/providers/google-maps.ts). Restrict the key to those two APIs.
+  GOOGLE_MAPS_API_KEY: optionalString,
 
   // Delhivery B2C
   DELHIVERY_API_TOKEN: optionalString,

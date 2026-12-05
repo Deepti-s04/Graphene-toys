@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { authInputClass, FormAlert } from "./primitives";
+import { nextPathFromLocation } from "@/lib/next-path";
 
 /**
  * Phone OTP (ADR-009). Signs in an existing account or creates one on verification,
@@ -46,7 +47,7 @@ export function PhoneSignIn() {
       setPending(false);
       return setError("That code didn't match. Check the SMS and try again.");
     }
-    router.replace("/");
+    router.replace(nextPathFromLocation());
     router.refresh();
   }
 
