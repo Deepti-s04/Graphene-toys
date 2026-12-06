@@ -1,5 +1,7 @@
 import "server-only";
-import { escapeHtml, renderLayout } from "./layout";
+import { formatInr } from "@/lib/money";
+import { SUPPORT_EMAIL } from "@/lib/site";
+import { emailColors, escapeHtml, renderLayout } from "./layout";
 
 /**
  * Email templates. Each returns subject + HTML + plain text, and is registered under a
@@ -13,7 +15,7 @@ import { escapeHtml, renderLayout } from "./layout";
 
 export type RenderedEmail = { subject: string; html: string; text: string };
 
-export type EmailTemplateKey = "auth.verify-email" | "auth.reset-password";
+export type EmailTemplateKey = "auth.verify-email" | "auth.reset-password" | "order.confirmed";
 
 /** Link lifetimes; must match the expiries configured in src/lib/auth.ts. */
 export const RESET_PASSWORD_LINK_HOURS = 1;
@@ -69,3 +71,104 @@ export function resetPasswordTemplate(input: { name?: string | null; url: string
     ].join("\n"),
   };
 }
+
+export type OrderEmailData = {
+  orderNumber: string;
+  name: string | null | undefined;
+  items: { name: string; variant: string | null; quantity: number; lineTotalPaise: number }[];
+  subtotalPaise: number;
+  shippingPaise: number;
+  codFeePaise: number;
+  totalPaise: number;
+  /** COD: the shopper pays on delivery. Online: already paid. */
+  paymentMethod: "COD" | "ONLINE";
+  /** "UPI", "Card", "Net banking"… when known. */
+  paidWith: string | null;
+  address: { fullName: string; phone: string; lines: string[] };
+  /** Page where the signed-in shopper can see the order. */
+  orderUrl: string;
+};
+
+/** Order confirmation: what was ordered, what it cost, where it's going, how it's paid. */
+export function orderConfirmedTemplate(order: OrderEmailData): RenderedEmail {
+  const c = emailColors;
+  const hello = greeting(order.name);
+  const cell = `font-family:'Instrument Sans',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:22px;color:${c.ink};`;
+  const muted = `color:${c.muted};font-size:13px;`;
+
+  const payLine =
+    order.paymentMethod === "COD"
+      ? `Cash on Delivery. Please keep ${formatInr(order.totalPaise)} ready when your toys arrive.`
+      : `Paid online${order.paidWith ? ` with ${order.paidWith}` : ""}. Thank you!`;
+
+  const itemRows = order.items
+    .map(
+      (item) => `<tr>
+        <td style="${cell}padding:10px 0;border-bottom:1px solid ${c.hairline};">${escapeHtml(item.name)}${
+          item.variant ? `<br><span style="${muted}">${escapeHtml(item.variant)}</span>` : ""
+        } <span style="${muted}">× ${item.quantity}</span></td>
+        <td align="right" style="${cell}padding:10px 0;border-bottom:1px solid ${c.hairline};white-space:nowrap;">${formatInr(item.lineTotalPaise)}</td>
+      </tr>`,
+    )
+    .join("");
+
+  const totalRow = (label: string, value: string, strong = false) => `<tr>
+      <td style="${cell}padding:3px 0;${strong ? "font-weight:700;font-size:17px;" : `color:${c.muted};`}">${label}</td>
+      <td align="right" style="${cell}padding:3px 0;white-space:nowrap;${strong ? "font-weight:700;font-size:17px;" : ""}">${value}</td>
+    </tr>`;
+
+  const totals = [
+    totalRow("Items", formatInr(order.subtotalPaise)),
+    totalRow("Shipping", order.shippingPaise === 0 ? "Free" : formatInr(order.shippingPaise)),
+    order.codFeePaise > 0 ? totalRow("Cash on Delivery fee", formatInr(order.codFeePaise)) : "",
+    totalRow("Total", formatInr(order.totalPaise), true),
+  ].join("");
+
+  const addressHtml = [order.address.fullName, ...order.address.lines, `Phone: +91 ${order.address.phone}`]
+    .map((line) => escapeHtml(line))
+    .join("<br>");
+
+  return {
+    subject: `Order ${order.orderNumber} confirmed · Graphene Toys`,
+    html: renderLayout({
+      preheader: `We've got your order ${order.orderNumber}. Total ${formatInr(order.totalPaise)}.`,
+      heading: "Your order is confirmed",
+      bodyHtml: `<p style="margin:0 0 12px;">${escapeHtml(hello)}</p>
+        <p style="margin:0 0 16px;">Thank you for your order. We're getting your toys ready. Your order number is <strong>${escapeHtml(order.orderNumber)}</strong>.</p>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 4px;">${itemRows}</table>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 20px;">${totals}</table>
+        <p style="margin:0 0 4px;font-weight:600;">Payment</p>
+        <p style="margin:0 0 16px;">${escapeHtml(payLine)}</p>
+        <p style="margin:0 0 4px;font-weight:600;">Delivering to</p>
+        <p style="margin:0;">${addressHtml}</p>`,
+      action: { label: "View your order", url: order.orderUrl },
+      footnoteHtml: `Questions about your order? Write to <a href="mailto:${SUPPORT_EMAIL}" style="color:${c.primary};">${SUPPORT_EMAIL}</a> and mention ${escapeHtml(order.orderNumber)}.`,
+    }),
+    text: [
+      hello,
+      "",
+      `Thank you for your order. Your order number is ${order.orderNumber}.`,
+      "",
+      ...order.items.map(
+        (item) => `- ${item.name}${item.variant ? ` (${item.variant})` : ""} × ${item.quantity}: ${formatInr(item.lineTotalPaise)}`,
+      ),
+      "",
+      `Items: ${formatInr(order.subtotalPaise)}`,
+      `Shipping: ${order.shippingPaise === 0 ? "Free" : formatInr(order.shippingPaise)}`,
+      ...(order.codFeePaise > 0 ? [`Cash on Delivery fee: ${formatInr(order.codFeePaise)}`] : []),
+      `Total: ${formatInr(order.totalPaise)}`,
+      "",
+      `Payment: ${payLine}`,
+      "",
+      "Delivering to:",
+      order.address.fullName,
+      ...order.address.lines,
+      `Phone: +91 ${order.address.phone}`,
+      "",
+      `View your order: ${order.orderUrl}`,
+      "",
+      `Questions? Write to ${SUPPORT_EMAIL} and mention ${order.orderNumber}.`,
+    ].join("\n"),
+  };
+}
+

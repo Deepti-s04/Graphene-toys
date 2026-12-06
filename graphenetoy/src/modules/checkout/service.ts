@@ -8,6 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { getOwnedAddress } from "@/modules/addresses/service";
 import { LISTABLE_PRODUCT } from "@/modules/catalog/service";
 import { AppError, notFound } from "@/server/api/errors";
+import { inngest } from "@/server/inngest/client";
+import { ORDER_CONFIRMED } from "@/server/inngest/events";
 import {
   createRazorpayOrder,
   fetchRazorpayPayment,
@@ -139,6 +141,22 @@ async function confirmOrder(tx: Tx, orderId: string, orderNumber: string) {
   });
 }
 
+/**
+ * Tells Inngest an order was confirmed so its emails go out right away. Best effort and
+ * time-boxed: the order is already saved with an outbox row, and the dispatcher sweeps
+ * anything this misses, so a failure here only means a delay of up to a minute.
+ */
+async function announceOrderConfirmed(orderId: string): Promise<void> {
+  try {
+    await Promise.race([
+      inngest.send({ id: `order.confirmed:${orderId}`, name: ORDER_CONFIRMED, data: { orderId } }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timed out")), 2000)),
+    ]);
+  } catch (error) {
+    console.warn(`[checkout] Couldn't reach Inngest for order ${orderId}; the outbox dispatcher will send it.`, error);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Place order
 // ---------------------------------------------------------------------------
@@ -261,7 +279,10 @@ export async function placeOrder(customer: Customer, input: PlaceOrderInput): Pr
     throw error;
   }
 
-  if (method === "COD") return { kind: "confirmed", orderNumber };
+  if (method === "COD") {
+    await announceOrderConfirmed(orderId);
+    return { kind: "confirmed", orderNumber };
+  }
   return startOnlinePayment(customer, orderId, input.payment);
 }
 
@@ -395,7 +416,7 @@ export async function applyPaymentState(providerOrderId: string, payment: Razorp
   });
   if (!attempt) return null;
 
-  return prisma.$transaction(async (tx) => {
+  const status = await prisma.$transaction(async (tx) => {
     const order = await lockOrder(tx, attempt.orderId);
     const current = order.paymentAttempts.find((a) => a.id === attempt.id)!;
 
@@ -441,6 +462,11 @@ export async function applyPaymentState(providerOrderId: string, payment: Razorp
     }
     return order.status;
   });
+
+  // Confirmed (now or earlier): make sure the customer's emails are on their way. The
+  // event id is the order, so repeats are dropped (and the handler checks too).
+  if (status === "CONFIRMED") await announceOrderConfirmed(attempt.orderId);
+  return status;
 }
 
 /** Payment is captured: commit the held stock, or re-take it if the hold had expired. */

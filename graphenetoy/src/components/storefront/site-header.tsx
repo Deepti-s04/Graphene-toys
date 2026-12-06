@@ -28,7 +28,7 @@ export function AnnouncementBar({ showKidTested = true }: { showKidTested?: bool
 
 /** `current="shop"` highlights the Shop all link on /shop pages. */
 export function SiteHeader({ current }: { current?: "shop" } = {}) {
-  const { query, setQuery, toggleWishlistFilter, wishlist, wishlistOnly, bagCount, bagBump, openBag } =
+  const { query, setQuery, wishlist, favouritesOpen, openFavourites, bagCount, bagBump, openBag } =
     useStorefront();
   const searchRef = useRef<HTMLInputElement>(null);
   const onShop = current === "shop";
@@ -134,23 +134,23 @@ export function SiteHeader({ current }: { current?: "shop" } = {}) {
           </form>
 
           {/* One tidy tray for the account actions, like the Ages/Gifts buddies' toy box. */}
-          <div className="flex items-center gap-2 rounded-2xl bg-light-surface-container-low p-1.5 shadow-sm">
+          <div className="flex items-center gap-3 rounded-2xl bg-light-surface-container-low px-3 py-2 shadow-sm sm:gap-4 sm:px-4">
             <button
               type="button"
-              aria-label={wishlistOnly ? "Show all toys" : "Show saved toys"}
-              aria-pressed={wishlistOnly}
-              onClick={toggleWishlistFilter}
+              aria-label={`Open favourites, ${wishlist.size} saved`}
+              aria-haspopup="dialog"
+              onClick={openFavourites}
               className={cn(
                 iconButtonClass,
                 "relative hover:text-light-secondary",
-                wishlistOnly && "bg-rose-100 text-light-secondary ring-rose-200",
+                favouritesOpen && "bg-rose-100 text-light-secondary ring-rose-200",
               )}
             >
               <Heart
-                key={String(wishlistOnly)}
+                key={String(favouritesOpen)}
                 className={cn(
                   "size-5 transition-transform duration-200 ease-out group-hover/icon:scale-110",
-                  wishlistOnly && "animate-cart-bump fill-current",
+                  favouritesOpen && "animate-cart-bump fill-current",
                 )}
                 aria-hidden="true"
               />
@@ -205,7 +205,7 @@ export function SiteHeader({ current }: { current?: "shop" } = {}) {
             query={query}
             setQuery={setQuery}
             savedCount={wishlist.size}
-            onSaved={toggleWishlistFilter}
+            onSaved={openFavourites}
           />,
           document.body,
         )}
@@ -360,11 +360,8 @@ function MobileMenu({
           <button
             type="button"
             onClick={() => {
-              onSaved();
               onClose();
-              document
-                .getElementById("featured-toys")
-                ?.scrollIntoView({ behavior: "smooth", block: "start" });
+              onSaved();
             }}
             className={cn(rowClass, "text-left")}
           >
