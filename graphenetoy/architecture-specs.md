@@ -90,6 +90,9 @@ _Last updated: 2026-12-04_
   Add to cart / Buy now, star rating under the title, details tabs (play guide, about, box,
   safety & specs), Amazon-style ratings & reviews with write/edit/delete. Migration
   `015_reviews_and_product_details`.
+- Done: Order-confirmed email (ADR-018): outbox → Inngest → Resend, retried, sent once.
+  SMS function written but switched off until the client's DLT/2Factor setup.
+- Done: Admin area at `/admin` (ADR-019): dashboard, orders, inventory, products, reviews. One admin role.
 - Not started: Live Neon DB provisioning, Docker Compose, CI, 2Factor SMS wiring, `/terms` and `/privacy` pages.
 
 ## Next Steps (M1 — Foundation)
@@ -118,15 +121,18 @@ Exit criteria (RFC §16.2): local one-command setup; migrations run; CI green.
 - [ ] Add Razorpay test keys + webhook (`/api/webhooks/razorpay`, events payment.authorized /
       captured / failed, order.paid) and run a test-mode UPI/card/net-banking payment end to end.
 - [ ] Add a Google Maps key (Places API (New) + Geocoding) and try address search on a phone.
-- [ ] Outbox dispatcher (Inngest) for `order.confirmed`: confirmation email, Delhivery shipment.
+- [ ] Delhivery shipment creation from the `order.confirmed` outbox event (the email half is done).
+- [ ] SMS (waiting on the client): DLT registration (entity, sender ID, approved template), wire 2Factor in
+      `providers/sms.ts`, add an SMS `Notification` recorder, then finish `sendOrderConfirmedSms` (see its comment).
+- [ ] Run the Inngest dev server locally (`npm run inngest:dev`) and place a test order to watch the email go out;
+      verify the sending domain in Resend and set `EMAIL_FROM` for real delivery.
+- [ ] Shipped / out for delivery / delivered / cancelled / refund emails (same outbox → Inngest pattern).
 - [ ] Refund flow for `payment.captured_without_stock` audit entries (paid after the hold expired and sold out).
 - [ ] Address book on `/account` (edit/delete/default); COD cancellation before shipping (policy says allowed).
 - [ ] Favourites saved to the account (wishlist table, TSE-DB-001 §12) and a "Saved toys" view; today they live on the device.
-- [ ] Admin: hide/unhide reviews (`ReviewStatus.HIDDEN`), and product-detail editing (play steps, box, specs, safety).
 - [ ] Ratings on `/shop` cards (average + count from `Review`).
-- [ ] Admin product/variant/category/brand CRUD; every mutation calls `revalidateCatalog()`.
-- [ ] `POST /api/admin/inventory/adjustments` (conditional update + `InventoryMovement` + `AuditLog`).
-- [ ] Image upload via Cloudinary adapter.
+- [ ] Admin: category and brand CRUD (products/variants are done), refunds, shipments (Delhivery), customers list.
+- [ ] Image upload via Cloudinary adapter (admin product form takes image links until then).
 - [ ] Search at scale: stored `searchVector` column (trigger-maintained) + GIN index, and
       `pg_trgm` for typos, once EXPLAIN on realistic data shows it's needed.
 
@@ -140,7 +146,7 @@ Exit criteria (RFC §16.2): local one-command setup; migrations run; CI green.
    *Interim shipping rate decided 2026-12-05: free at ₹999+, flat ₹79 below* (ADR-016).
 5. Cancellation / return / replacement / refund / damaged-item policies.
 6. GST/HSN, invoice numbering and tax rules per category (confirm with accountant).
-7. One admin role, or separate inventory/order-support roles?
+7. ~~One admin role, or separate inventory/order-support roles?~~ **Decided 2026-12-06: one admin role** (ADR-019).
 8. Budget, recovery objectives (RPO/RTO) and initial load-test target. (Hosting already chosen: Vercel.)
 
 ---
@@ -542,3 +548,47 @@ Template:
   - The dev seed adds 8 clearly marked fixture reviews from `.test` accounts; the seed
     refuses to run in production.
 - **Why:** Project owner request (Amazon-style product page).
+
+### ADR-018 — Order notifications: outbox → Inngest → email (SMS prepared)
+- **Date:** 2026-12-06 · **Status:** Accepted
+- **Decision:** When an order is confirmed (COD immediately, online once payment is verified),
+  checkout already writes an `OutboxEvent` (`order.confirmed`) in the same transaction.
+  - Best effort, right away: after the commit, checkout sends the Inngest event
+    `order/confirmed` (event id = `order.confirmed:<orderId>`, so repeats are dropped; 2 s
+    timeout so a missing Inngest can't slow checkout).
+  - Safety net: the Inngest cron `outbox-dispatch` (every minute) forwards pending outbox rows
+    (`src/server/services/outbox.ts`), with backoff (1, 2, 4 … 60 min) and `FAILED` after 10 tries.
+  - Handler `order-confirmed-notifications` (5 retries; each step retries alone): send email →
+    SMS step → mark the outbox row `PROCESSED`.
+  - Email (`order.confirmed` template in `src/server/emails/templates.ts`): order number, items,
+    totals, payment line (COD: "keep ₹X ready"), delivery address, link to `/checkout/success`.
+    Recorded in `Notification`; skipped if one was already sent, for unconfirmed/cancelled
+    orders, and for undeliverable addresses (`*.invalid` phone-only accounts, `*.test`).
+  - SMS: `sendOrderConfirmedSms` exists and is called by the handler but returns "skipped" until
+    enabled. Its comment lists what's left: DLT registration and approved template, 2Factor in
+    `providers/sms.ts`, an SMS `Notification` recorder, then remove the early return.
+  - Not included: a store-owner "new order" alert (add an `ORDER_ALERT_EMAIL` step if wanted).
+- **Why:** Project owner request (email now, SMS when the client's SMS setup is ready); RFC §5.5,
+  §6.9, §10, rule 10.
+
+### ADR-019 — Admin area: one role, Server Actions, audit trail
+- **Date:** 2026-12-06 · **Status:** Accepted
+- **Owner decision (RFC §17.1 #7):** one `admin` role for everything. The owner first wanted the admin last,
+  then started it while the Delhivery account details were still pending.
+- **Decision:** `/admin` (Shopify-style sidebar): Dashboard (sales today/7/30 days, 14-day chart, needs-attention
+  counts, recent orders, best sellers, payment mix, low stock), Orders (status tabs, search, detail, one forward
+  step per status, cancel with reason), Inventory (live sellable stock, adjust or set with a reason), Products
+  (create/edit with variants, prices in rupees → paise, photos by link, product-page tabs, publish/archive),
+  Reviews (hide/show).
+  - Access: the layout calls `requireAdmin()` (non-admins get 404, anonymous go to `/login`), and every page and
+    Server Action checks again (`adminAction` → `requireApiAdmin`). Nothing is cached or indexed.
+  - Logic lives in `src/modules/admin/` (orders, inventory, products, reviews, dashboard); actions in
+    `src/app/admin/actions.ts`, Zod-validated. Each mutation writes an `AuditLog` row in the same transaction.
+  - Orders: forward steps only (Confirmed → Processing → Ready to ship → Shipped → Delivered). Cancelling is allowed
+    before shipping, needs a reason, restocks committed units (an `order_cancelled` movement), and is refused for
+    orders paid online until the refund flow exists. Row-locked, so two admins can't race.
+  - Stock: `onHand` can't be set below `reserved`; opening stock of a new option is recorded as a movement.
+  - Products: saves variants/images/details in one transaction; variants are deactivated, never deleted (orders
+    point at them); every save calls `revalidateCatalog()`.
+- **Not included yet:** refunds, shipments (Delhivery), category/brand CRUD, customers list, image upload.
+- **Why:** Project owner request.

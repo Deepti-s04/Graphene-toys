@@ -27,7 +27,19 @@ const SWIPE_PX = 40;
  * Product photo carousel: arrows, swipe, arrow keys, dots and thumbnails; hover-to-zoom
  * that follows the mouse; and a heart that saves the toy to favourites.
  */
-export function ProductGallery({ images, name, productId }: { images: GalleryImage[]; name: string; productId: string }) {
+export function ProductGallery({
+  images,
+  name,
+  productId,
+  slug,
+  pricePaise,
+}: {
+  images: GalleryImage[];
+  name: string;
+  productId: string;
+  slug: string;
+  pricePaise: number;
+}) {
   const { wishlist, toggleWishlist, showToast } = useStorefront();
   const hydrated = useHydrated();
   const saved = hydrated && wishlist.has(productId);
@@ -54,7 +66,7 @@ export function ProductGallery({ images, name, productId }: { images: GalleryIma
     <button
       type="button"
       onClick={() => {
-        toggleWishlist(productId);
+        toggleWishlist(productId, { id: productId, name, href: `/shop/${slug}`, image: images[0]?.url ?? null, pricePaise });
         showToast(saved ? `Removed ${name} from favourites` : `Saved ${name} to favourites`);
       }}
       aria-pressed={saved}

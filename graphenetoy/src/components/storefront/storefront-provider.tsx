@@ -10,7 +10,11 @@ import {
 } from "@/modules/catalog/sample-toys";
 
 import { getBagSnapshot, getServerBagSnapshot, subscribeBag, updateBag, type BagItem } from "./bag-store";
+import { FavouritesDrawer } from "./favourites-drawer";
 import {
+  getFavouriteItemsSnapshot,
+  getServerFavouriteItemsSnapshot,
+  type FavouriteItem,
   getFavouritesSnapshot,
   getServerFavouritesSnapshot,
   subscribeFavourites,
@@ -34,6 +38,11 @@ type StorefrontContextValue = {
   wishlistOnly: boolean;
   surpriseId: string | null;
   wishlist: ReadonlySet<string>;
+  /** Details of saved catalogue toys by product id (sample toys come from SAMPLE_TOYS). */
+  favouriteItems: ReadonlyMap<string, FavouriteItem>;
+  favouritesOpen: boolean;
+  openFavourites: () => void;
+  closeFavourites: () => void;
   bag: BagLine[];
   /** False until the saved bag has been read in the browser (always false on the server). */
   bagReady: boolean;
@@ -47,7 +56,7 @@ type StorefrontContextValue = {
   filterByCategory: (category: CategoryFilter) => void;
   setQuery: (query: string) => void;
   toggleWishlistFilter: () => void;
-  toggleWishlist: (id: string) => void;
+  toggleWishlist: (id: string, item?: FavouriteItem) => void;
   resetFilters: () => void;
   pickSurpriseToy: () => void;
   addToBag: (id: string) => void;
@@ -83,6 +92,12 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
   const [wishlistOnly, setWishlistOnly] = useState(false);
   const [surpriseId, setSurpriseId] = useState<string | null>(null);
   const wishlist = useSyncExternalStore(subscribeFavourites, getFavouritesSnapshot, getServerFavouritesSnapshot);
+  const favouriteItems = useSyncExternalStore(
+    subscribeFavourites,
+    getFavouriteItemsSnapshot,
+    getServerFavouriteItemsSnapshot,
+  );
+  const [favouritesOpen, setFavouritesOpen] = useState(false);
   const bagState = useSyncExternalStore(subscribeBag, getBagSnapshot, getServerBagSnapshot);
   const [bagOpen, setBagOpen] = useState(false);
   const [bagBump, setBagBump] = useState(0);
@@ -144,8 +159,8 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
     scrollToFeatured();
   }
 
-  function toggleWishlist(id: string) {
-    toggleFavourite(id);
+  function toggleWishlist(id: string, item?: FavouriteItem) {
+    toggleFavourite(id, item);
   }
 
 
@@ -199,6 +214,10 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
     wishlistOnly,
     surpriseId,
     wishlist,
+    favouriteItems,
+    favouritesOpen,
+    openFavourites: () => setFavouritesOpen(true),
+    closeFavourites: () => setFavouritesOpen(false),
     bag,
     bagReady: bagState.ready,
     bagCount,
@@ -223,5 +242,10 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
     closeBag: () => setBagOpen(false),
   };
 
-  return <StorefrontContext value={value}>{children}</StorefrontContext>;
+  return (
+    <StorefrontContext value={value}>
+      {children}
+      <FavouritesDrawer />
+    </StorefrontContext>
+  );
 }

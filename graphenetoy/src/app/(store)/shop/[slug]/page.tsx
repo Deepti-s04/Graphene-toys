@@ -120,7 +120,7 @@ async function Product({ params }: { params: PageProps<"/shop/[slug]">["params"]
 
         <div className="grid grid-cols-1 gap-gutter-xl lg:grid-cols-12 lg:gap-10">
           <div className="lg:col-span-5">
-            <ProductGallery images={images} name={product.name} productId={product.id} />
+            <ProductGallery images={images} name={product.name} productId={product.id} slug={product.slug} pricePaise={Math.min(...product.variants.map((v) => v.price.pricePaise))} />
           </div>
 
           <div className="flex flex-col gap-gutter-md lg:col-span-7">
