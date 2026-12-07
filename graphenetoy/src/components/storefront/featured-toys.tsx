@@ -1,7 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { Heart, SearchX, ShoppingCart, X } from "lucide-react";
+import Link from "next/link";
+import { Heart, LoaderCircle, SearchX, ShoppingCart, X } from "lucide-react";
+import { useTransition } from "react";
 
 import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -141,6 +143,9 @@ function ProductCard({ toy, delayMs }: { toy: SampleToy; delayMs: number }) {
   const { wishlist, toggleWishlist, addToBag, surpriseId } = useStorefront();
   const saved = wishlist.has(toy.id);
   const surprise = surpriseId === toy.id;
+  // Sample toy ids match catalogue slugs: open the real product page.
+  const href = `/shop/${toy.id}`;
+  const [adding, startAdding] = useTransition();
 
   return (
     <article
@@ -154,16 +159,19 @@ function ProductCard({ toy, delayMs }: { toy: SampleToy; delayMs: number }) {
     >
       <div className="flex flex-col gap-3">
         <div className="relative h-48 w-full overflow-hidden rounded-md bg-light-surface-container-low">
-          <Image
-            src={toy.image}
-            alt={toy.name}
-            fill
-            sizes="(min-width: 1280px) 280px, (min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
-            style={{ objectPosition: toy.imagePosition }}
-            className="object-cover transition-transform duration-200 ease-card group-hover:scale-105"
-          />
+          {/* Same destination as the name link below, so keep it out of the tab order. */}
+          <Link href={href} tabIndex={-1} aria-hidden="true" className="absolute inset-0">
+            <Image
+              src={toy.image}
+              alt=""
+              fill
+              sizes="(min-width: 1280px) 280px, (min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+              style={{ objectPosition: toy.imagePosition }}
+              className="object-cover transition-transform duration-200 ease-card group-hover:scale-105"
+            />
+          </Link>
           {surprise && (
-            <span className="absolute top-2.5 left-2.5 animate-float-slow rounded-full bg-light-secondary px-2.5 py-1 font-mono text-[11px] text-light-on-secondary">
+            <span className="pointer-events-none absolute top-2.5 left-2.5 animate-float-slow rounded-full bg-light-secondary px-2.5 py-1 font-mono text-[11px] text-light-on-secondary">
               Surprise Pick!
             </span>
           )}
@@ -187,7 +195,14 @@ function ProductCard({ toy, delayMs }: { toy: SampleToy; delayMs: number }) {
               {toy.rating} ★ ({toy.reviews})
             </span>
           </div>
-          <h3 className="font-headline text-title-md text-light-on-surface">{toy.name}</h3>
+          <h3 className="font-headline text-title-md text-light-on-surface">
+            <Link
+              href={href}
+              className="rounded-sm underline-offset-4 transition-colors duration-[120ms] hover:text-light-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+            >
+              {toy.name}
+            </Link>
+          </h3>
           <p className="font-body text-body-md text-light-on-surface-variant">{toy.description}</p>
         </header>
       </div>
@@ -195,11 +210,17 @@ function ProductCard({ toy, delayMs }: { toy: SampleToy; delayMs: number }) {
         <span className="font-headline text-title-lg text-light-on-surface tabular-nums">{formatInr(toy.pricePaise)}</span>
         <button
           type="button"
-          onClick={() => addToBag(toy.id)}
+          onClick={() => startAdding(() => addToBag(toy.id))}
+          disabled={adding}
+          aria-busy={adding || undefined}
           aria-label={`Add ${toy.name} to bag`}
-          className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary px-4 py-2 font-body text-label-lg text-light-on-primary transition-colors duration-[120ms] ease-out hover:bg-light-primary-container active:scale-95"
+          className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary px-4 py-2 font-body text-label-lg text-light-on-primary transition-colors duration-[120ms] ease-out hover:bg-light-primary-container active:scale-95 disabled:opacity-70"
         >
-          <ShoppingCart className="size-4" aria-hidden="true" />
+          {adding ? (
+            <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <ShoppingCart className="size-4" aria-hidden="true" />
+          )}
           <span>Add</span>
         </button>
       </footer>

@@ -30,7 +30,7 @@ export default function HomePage() {
         <ScrollProgress />
         <div className="flex min-h-screen flex-col bg-light-surface text-light-on-surface font-body">
           <AnnouncementBar />
-          <SiteHeader />
+          <SiteHeader transparent />
           <main id="top" className="flex-1">
             <Hero />
             <Reveal>

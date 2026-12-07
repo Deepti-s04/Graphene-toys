@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Instrument_Sans, Source_Code_Pro, Wix_Madefor_Display } from "next/font/google";
+import { Instrument_Sans, Wix_Madefor_Display } from "next/font/google";
 import "./globals.css";
 
 // Fonts per graphenetoy_design_system.md → Typography.
@@ -15,11 +15,7 @@ const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
 });
 
-// Mono: tabular prices, SKU codes, age-range badges (`font-mono`, type-mono-md).
-const sourceCodePro = Source_Code_Pro({
-  variable: "--font-source-code-pro",
-  subsets: ["latin"],
-});
+// No mono font (owner request, ADR-023): `font-mono` maps to Instrument Sans in globals.css.
 
 export const metadata: Metadata = {
   title: "Create Next App",
@@ -30,7 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${wixMadeforDisplay.variable} ${instrumentSans.variable} ${sourceCodePro.variable} h-full antialiased`}
+      className={`${wixMadeforDisplay.variable} ${instrumentSans.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>
     </html>

@@ -592,3 +592,110 @@ Template:
     point at them); every save calls `revalidateCatalog()`.
 - **Not included yet:** refunds, shipments (Delhivery), category/brand CRUD, customers list, image upload.
 - **Why:** Project owner request.
+
+### ADR-020 — One product page: `/toys/[id]` replaced by `/shop/[slug]`
+- **Date:** 2026-12-06 · **Status:** Accepted
+- **Decision:** The sample-data toy page (`/toys/[id]`, add-to-bag only) is removed. The
+  8 landing-page sample toys use the catalogue slugs as their ids, so every link to a toy
+  (curated cards: picture and name; favourites drawer; review wheel) opens `/shop/[slug]`,
+  the ADR-017 page with Add to cart + Buy now, live price/stock and reviews.
+  `next.config.ts` permanently redirects `/toys/:id` → `/shop/:id` for old links.
+  Deleted: `toy-gallery.tsx`, `toy-info-tabs.tsx`, `toy-purchase.tsx` (only that page used
+  them). `sample-toy-details.ts` stays: the seed reads it.
+- **Bag:** the landing page's "Add" (curated cards, favourites drawer) no longer adds the
+  sample id, which checkout refused as a preview toy. `addToBag` now calls the
+  `bagItemForProduct` Server Action (`src/app/(store)/bag-actions.ts`: Zod slug,
+  `catalog.read` rate limit, read-only), which returns the real variant as a bag item
+  (live price, stock cap), sends multi-option toys to their page, or reports sold out.
+  Sample-id lines already saved in a browser's bag still show as "Preview toy" at checkout.
+- **Why:** Project owner request: one product page that matches `main`'s.
+
+### ADR-021 — `/bestsellers` page, header glimpse, local-weather mood
+- **Date:** 2026-12-07 · **Status:** Accepted
+- **Decision:** New `/bestsellers` page (`src/app/(store)/bestsellers/`): the falling-cards
+  scene with the hanging "Our Bestsellers" ribbon (`bestseller-drop.tsx`), "Drop them again"
+  and "Match my weather" controls, then a ranked chart (crown/medals). The header's
+  Bestsellers item links there; hovering it opens a mega menu like the others: a podium for the top three (`bestseller-podium.tsx`: steps rise, toys pop up, crown and confetti for #1), then the rest as tiles. All mega menus roll up when the pointer reaches empty panel space. Ranking is
+  the landing page's sample toys by review count (switch to catalogue data with the rest of
+  the landing page).
+- **Weather mood:** `rain` / `winter` / `hot` / `pleasant` (`src/modules/weather/theme.ts`)
+  drives an animated backdrop (`weather-backdrop.tsx`: rain + ripples, snow + frost, sun +
+  heat haze, clouds + petals) and the ribbon's tag. Server Action `getWeatherMood`
+  (Zod, `weather.lookup` 30/min/IP) reads Vercel's coarse IP location headers, or browser
+  coordinates only when the shopper taps "Match my weather". Provider adapter
+  `src/server/providers/weather.ts` calls Open-Meteo (free, no key) from the server with
+  coordinates rounded to 0.1° (~11 km), cached 15 min per area. Nothing is stored or logged.
+  No location (e.g. local dev) or provider down: the Indian season by month.
+- **Why:** Project owner request.
+
+### ADR-022 — `/gifts`: return gifts and bulk orders (preview pricing)
+- **Date:** 2026-12-07 · **Status:** Accepted (pricing display only)
+- **Decision:** New `/gifts` page (`gifts-experience.tsx`): hero, a 4-step discount ladder,
+  and a quote builder (occasion → toy → quantity) showing bulk price each, regular vs bulk
+  total, savings, progress to the next tier and unlocked offers. The header's Gifts item is
+  now a mega menu like the others (discount ladder + occasion tiles) and links to `/gifts`.
+- **Tiers** (`src/modules/gifting/bulk.ts`, integer paise, rounded down to the rupee):
+  10+ 10% (free shipping), 25+ 15% (thank-you tags), 50+ 20% (gift wrapping),
+  100+ 25% (priority dispatch + helper). **Placeholders: confirm with the owner.**
+- **Not charged yet:** checkout still caps each toy at `MAX_LINE_QTY` (10) and applies no
+  discount. Before selling in bulk: owner confirms tiers/offers (and coupon policy,
+  TSE-DB-001 §12), the discount moves into server-side `priceOrder` (rule 5), and the line
+  cap is raised for bulk orders. The page says so to shoppers.
+- **Why:** Project owner request.
+
+### ADR-023 — One font family for body text; no mono font
+- **Date:** 2026-12-07 · **Status:** Accepted
+- **Decision:** Owner request: no separate monospace font anywhere. `--font-mono` (used by
+  `font-mono` and `type-mono-md`) now points to Instrument Sans, and Source Code Pro is no
+  longer loaded (`src/app/layout.tsx`). Headings stay Wix Madefor Display. Prices keep
+  `tabular-nums`. Overrides the Source Code Pro role in `graphenetoy_design_system.md` (ADR-010).
+- **Also:** the sparkle icon (lucide `Sparkles`) is not used: replaced by a star on the
+  landing page's "New collection spotlight" and a percent badge on `/gifts`.
+- **Why:** Project owner request.
+
+### ADR-024 — Example welcome gift card on `/account` (display only)
+- **Date:** 2026-12-07 · **Status:** Accepted (example)
+- **Decision:** The account page's Gift cards section shows a holographic "Welcome pack"
+  (`src/components/account/holo-gift-pack.tsx`): drag across the top strip to tear it open
+  (or press "Or just open it"); the card inside reads 5% off a first order, code `FIRST5`.
+  Shown to every signed-in user as an example. **Not redeemable:** there are no coupons yet
+  (TSE-DB-001 §12); making it real needs an owner decision, a coupon table and server-side
+  pricing in `priceOrder` (rule 5).
+- **Why:** Project owner request.
+
+### ADR-025 — Local weather moves from `/bestsellers` to the landing hero
+- **Date:** 2026-12-07 · **Status:** Accepted · Partly supersedes ADR-021
+- **Decision:** The weather mood (ADR-021: Open-Meteo via `getWeatherMood`, IP location or
+  opt-in browser location, season fallback) now dresses the landing page hero's background
+  (`hero-weather.tsx`: `HeroWeatherBackdrop` behind the dot grid, `HeroWeatherTag` above the
+  headline with "Match my weather"). `/bestsellers` keeps the ribbon, falling cards, "Drop
+  them again" and the ranked chart, with no weather. The Server Action moved to
+  `src/app/(store)/weather-actions.ts`.
+- **Why:** Project owner request.
+
+### ADR-026 — Hero weather scene: condition × season × time of day
+- **Date:** 2026-12-07 · **Status:** Accepted · Refines ADR-025
+- **Decision:** `WeatherMood` now carries `condition` (clear, partly, overcast, fog, drizzle,
+  rain, storm, snow from the WMO code), `season` (Indian: Dec–Jan winter, Feb–Mar spring,
+  Apr–Jun summer, Jul–Sep monsoon, Oct–Nov autumn) and the temperature. The browser adds the
+  time of day from its own clock (dawn 5–7, day 7–17, dusk 17–19, night) and `sceneFor`
+  derives cold (≤14 °C) / hot (≥33 °C). `weather-backdrop.tsx` layers sky tint, sun / low
+  sun / moon + stars, clouds, rain / drizzle / storm + lightning / snow / mist, frost and a
+  few flakes when cold (so winter + sunny shows the sun with flakes), heat haze when hot,
+  fireflies on warm nights, spring petals and autumn leaves. Night stays a light indigo so
+  the dark headline text keeps its contrast. The hero's dot grid was removed. Session cache
+  key bumped to `graphene:weather:v2`.
+- **Why:** Project owner request.
+
+### ADR-027 — Hero shows new arrivals from the catalogue; `/new-arrivals` page
+- **Date:** 2026-12-07 · **Status:** Accepted
+- **Decision:** The landing hero's five fanned cards are now a random five of the 12 newest
+  published toys with a photo, read from the catalogue (`getNewArrivals`: public fields only,
+  `"use cache"`, tag `catalog:new-arrivals`, refreshed by `revalidateCatalog` on any product
+  save). The pick is made in the browser after hydration (cards hidden until then, so no
+  flash). Each card opens `/shop/[slug]`. A "New arrivals" link under the fan opens the new
+  `/new-arrivals` page: 24 newest toys with live prices/stock (`listProducts`, sort newest,
+  request-time), same cards as `/shop`. The Shop mega menu's "New arrivals" tile points there.
+- **Also:** the hero's weather tag and "Match my weather" (browser geolocation) were removed;
+  weather now comes from IP location only, with the season as fallback.
+- **Why:** Project owner request.

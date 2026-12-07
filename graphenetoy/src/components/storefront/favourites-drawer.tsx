@@ -34,7 +34,7 @@ export function FavouritesDrawer() {
   for (const id of wishlist) {
     const sample = SAMPLE_TOYS.find((toy) => toy.id === id);
     if (sample) {
-      rows.push({ id, name: sample.name, href: `/toys/${sample.id}`, image: sample.image, pricePaise: sample.pricePaise, sampleId: sample.id });
+      rows.push({ id, name: sample.name, href: `/shop/${sample.id}`, image: sample.image, pricePaise: sample.pricePaise, sampleId: sample.id });
       continue;
     }
     const item = favouriteItems.get(id);

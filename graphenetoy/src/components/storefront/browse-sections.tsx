@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Bot, Box, Dices, Palette, PawPrint, Scooter, Sparkles, type LucideIcon } from "lucide-react";
+import { Bot, Box, Dices, Palette, PawPrint, Scooter, Star, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { AGE_LABELS, SITE_IMAGES, type AgeGroup, type Category } from "@/modules/catalog/sample-toys";
@@ -120,7 +120,7 @@ export function CollectionShowcase() {
       <div className="mx-auto mb-gutter-lg flex max-w-7xl items-center justify-between gap-4 px-gutter-md lg:px-page-margin">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-light-secondary text-light-on-secondary">
-            <Sparkles className="size-[18px] animate-spin-slow" aria-hidden="true" />
+            <Star className="size-[18px] fill-current animate-spin-slow" aria-hidden="true" />
           </span>
           <h2 className="font-headline text-title-lg text-light-on-surface">New collection spotlight</h2>
         </div>

@@ -11,6 +11,8 @@ export const catalogTags = {
   all: "catalog",
   categories: "catalog:categories",
   brands: "catalog:brands",
+  /** Newest published toys with photos (landing hero). */
+  newArrivals: "catalog:new-arrivals",
   product: (slug: string) => `catalog:product:${slug}`,
 } as const;
 
@@ -28,4 +30,5 @@ export function revalidateCatalog(scope: { productSlugs?: string[]; categories?:
   // Category and brand product counts change with publishing, so they follow products too.
   if (scope.categories || scope.productSlugs?.length) revalidateTag(catalogTags.categories, IMMEDIATE);
   if (scope.brands || scope.productSlugs?.length) revalidateTag(catalogTags.brands, IMMEDIATE);
+  if (scope.productSlugs?.length) revalidateTag(catalogTags.newArrivals, IMMEDIATE);
 }

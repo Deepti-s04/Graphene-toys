@@ -1,9 +1,10 @@
-import { ArrowRight, Baby, Gift, Package, Truck } from "lucide-react";
+import { ArrowRight, Baby, Package, Truck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
 import { AccountNav } from "@/components/account/account-nav";
+import { HoloGiftPack } from "@/components/account/holo-gift-pack";
 import { ContactForm, FaqList } from "@/components/account/help-and-contact";
 import { ProfileForm } from "@/components/account/profile-form";
 import { ActionToast, BagDrawer } from "@/components/storefront/bag-drawer";
@@ -257,21 +258,9 @@ async function AccountContent() {
           <section id="gift-cards" className={cardClass}>
             <SectionHeading title="Gift cards" description="Send a Graphene Toys gift card for a birthday surprise." />
             <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="relative flex min-h-44 flex-col justify-between overflow-hidden rounded-lg bg-light-primary p-5 text-light-on-primary shadow-md transition-[translate,box-shadow] duration-200 hover:-translate-y-1 hover:-rotate-1 hover:shadow-lg">
-                <span aria-hidden="true" className="absolute -top-10 -right-10 size-36 rounded-full bg-white/10" />
-                <span aria-hidden="true" className="absolute -bottom-12 left-1/3 size-28 rounded-full bg-white/10" />
-                <div className="flex items-start justify-between">
-                  <p className="font-body text-label-lg text-light-on-primary/85">Gift cards</p>
-                  <span className="flex size-11 items-center justify-center rounded-lg bg-white/15">
-                    <Gift className="size-6 animate-wiggle" aria-hidden="true" />
-                  </span>
-                </div>
-                <div>
-                  <p className="font-headline text-headline-lg-mobile">Coming soon</p>
-                  <p className="font-body text-body-md text-light-on-primary/85">
-                    Balances will show here and apply at checkout.
-                  </p>
-                </div>
+              {/* Example welcome card (5% off a first order), sealed in a tear-open holo pack. */}
+              <div className="rounded-lg bg-light-surface-container-low p-4 shadow-sm">
+                <HoloGiftPack firstName={firstName} />
               </div>
               <div className="flex flex-col gap-3 rounded-lg bg-amber-50 p-5 shadow-sm">
                 <p className="font-headline text-title-lg text-light-on-surface">Redeem a gift card</p>
