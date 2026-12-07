@@ -1,62 +1,234 @@
 "use client";
 
-import { useState } from "react";
+import { animate, type AnimationPlaybackControls } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
 // Tap-to-swap headline: each highlighted word cycles through playful alternatives.
+// On every page load the three words spin like slot-machine reels (~1.5–2.3s), then lock
+// one by one on a random word with an overshoot and a small thud. Skipped for reduced motion
+// (the random words still apply).
 const WORDS = [
   {
     options: ["Wonder", "Giggle", "Explore", "Play"],
-    className: "bg-sky-100 text-light-primary decoration-sky-400 hover:bg-sky-200",
+    className:
+      "bg-sky-100 text-light-primary decoration-sky-400 hover:bg-sky-200",
   },
   {
     options: ["Tinker", "Stack", "Create", "Build"],
-    className: "bg-rose-100 text-light-secondary decoration-rose-400 hover:bg-rose-200",
+    className:
+      "bg-rose-100 text-light-secondary decoration-rose-400 hover:bg-rose-200",
   },
   {
     options: ["Grow", "Dream", "Invent", "Imagine"],
-    className: "bg-amber-100 text-amber-800 decoration-amber-500 hover:bg-amber-200",
+    className:
+      "bg-amber-100 text-amber-800 decoration-amber-500 hover:bg-amber-200",
   },
 ] as const;
 
+/** Spin length per reel, so they stop left to right. */
+const SPIN_SECONDS = [1.5, 1.9, 2.3];
+/** How many times each reel cycles through its words before stopping. */
+const REEL_LOOPS = 4;
+/**
+ * After locking in, each chip swings into its own hang (tilt and drop, from its top edge),
+ * then sways. `sway` waits for the swing to finish; the offsets keep the three out of step.
+ */
+const HANG = [
+  { rotate: "-3deg", translate: "0 0.06em", sway: "0.75s" },
+  { rotate: "2.5deg", translate: "0 0.16em", sway: "1.05s" },
+  { rotate: "-2deg", translate: "0 0.02em", sway: "0.9s" },
+];
+
 export function HeroSwapHeadline() {
-  const [indexes, setIndexes] = useState<number[]>(() => WORDS.map(() => 0));
-
-  const swap = (wordIndex: number) =>
-    setIndexes((current) =>
-      current.map((value, i) => (i === wordIndex ? (value + 1) % WORDS[wordIndex].options.length : value)),
-    );
-
   return (
     <div className="flex flex-col items-center gap-3">
       <h1 className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-2 font-headline text-display-lg-mobile text-balance text-light-on-surface md:text-display-lg">
-        {WORDS.map((word, i) => {
-          const current = word.options[indexes[i]];
-          const next = word.options[(indexes[i] + 1) % word.options.length];
-          return (
-            <span key={i} className="inline-flex items-baseline">
-              <button
-                type="button"
-                onClick={() => swap(i)}
-                aria-label={`${current}. Tap to swap for ${next}`}
-                className={cn(
-                  "cursor-pointer rounded-lg px-2 shadow-sm transition-[background-color,translate,box-shadow] hover:-translate-y-0.5 hover:shadow-md underline decoration-wavy decoration-2 underline-offset-[6px] duration-[120ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 active:scale-95",
-                  word.className,
-                )}
-              >
-                <span key={current} className="inline-block animate-pop-in">
-                  {current}
-                </span>
-              </button>
-              {i < WORDS.length - 1 ? <span aria-hidden="true">,</span> : null}
-            </span>
-          );
-        })}
+        {WORDS.map((word, i) => (
+          <span key={i} className="inline-flex items-baseline">
+            <SwapWord
+              options={word.options}
+              className={word.className}
+              reelIndex={i}
+            />
+            {i < WORDS.length - 1 ? <span aria-hidden="true">,</span> : null}
+          </span>
+        ))}
       </h1>
       <p className="font-mono text-mono-md text-light-on-surface-variant">
         Tap a highlighted word to swap it
       </p>
     </div>
+  );
+}
+
+function SwapWord({
+  options,
+  className,
+  reelIndex,
+}: {
+  options: readonly string[];
+  className: string;
+  reelIndex: number;
+}) {
+  // Null until the browser picks this load's random word (server HTML shows the first one).
+  const [index, setIndex] = useState<number | null>(null);
+  const [swapped, setSwapped] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "spinning" | "done">("idle");
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const stripRef = useRef<HTMLSpanElement>(null);
+
+  const picked = index !== null;
+  const shown = index ?? 0;
+  const current = options[shown];
+  const next = options[(shown + 1) % options.length];
+
+  // Reel: starts blank (no word shows before the spin), loops through all words, lands on
+  // the chosen word, and has one extra word below it for the overshoot.
+  const reel = [
+    " ",
+    ...Array.from({ length: REEL_LOOPS }, () => options).flat(),
+    options[shown],
+    options[(shown + 1) % options.length],
+  ];
+  const stopAt = reel.length - 2;
+
+  // Pick a random word for this load, in the browser only.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- random must not run on the server
+    setIndex(Math.floor(Math.random() * options.length));
+  }, [options.length]);
+
+  useEffect(() => {
+    const strip = stripRef.current;
+    const button = buttonRef.current;
+    if (!picked || phase !== "idle" || !strip || !button) return;
+
+    let cancelled = false;
+    const running: AnimationPlaybackControls[] = [];
+    const pct = (item: number) => `${(-item / reel.length) * 100}%`;
+    const duration = SPIN_SECONDS[reelIndex] ?? SPIN_SECONDS.at(-1)!;
+
+    async function run() {
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setPhase("spinning");
+
+        // Fast spin that slows down, runs a little past the word, then settles back on it.
+        const spin = animate(
+          strip!,
+          { y: ["0%", pct(stopAt + 0.28), pct(stopAt)] },
+          {
+            duration,
+            times: [0, 0.86, 1],
+            ease: [
+              [0.3, 0.7, 0.35, 1],
+              [0.4, 0, 0.3, 1],
+            ],
+          },
+        );
+        // Motion blur while it's moving fast.
+        const blur = animate(
+          strip!,
+          { filter: ["blur(0px)", "blur(2px)", "blur(1.5px)", "blur(0px)"] },
+          { duration: duration * 0.86, times: [0, 0.15, 0.65, 1] },
+        );
+        running.push(spin, blur);
+        await spin;
+        if (cancelled) return;
+
+        // Lock-in thud: the chip dips, wobbles and pops back.
+        const thud = animate(
+          button!,
+          {
+            y: [0, 5, -3, 1, 0],
+            rotate: [0, -3, 2.5, -1, 0],
+            scale: [1, 1.07, 0.97, 1.01, 1],
+          },
+          { duration: 0.42, ease: "easeOut" },
+        );
+        running.push(thud);
+        await thud;
+      }
+      if (!cancelled) setPhase("done");
+    }
+
+    void run();
+    return () => {
+      cancelled = true;
+      for (const controls of running) controls.stop();
+    };
+    // Runs once, after the random word is picked. The reel is derived from it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picked]);
+
+  function swap() {
+    if (phase !== "done") return;
+    setSwapped(true);
+    setIndex((value) => ((value ?? 0) + 1) % options.length);
+  }
+
+  const hang = HANG[reelIndex % HANG.length];
+
+  return (
+    // Hanging holder: level while spinning; once locked in it swings (springy overshoot)
+    // into a tilt and drop from its top edge, then sways gently. Kept separate from the
+    // button so it doesn't fight the hover lift or the lock-in thud.
+    <span
+      className={cn(
+        "inline-block origin-top transition-[rotate,translate] duration-700 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
+        phase === "done" && "motion-safe:animate-hero-sway",
+      )}
+      style={
+        phase === "done"
+          ? { rotate: hang.rotate, translate: hang.translate, animationDelay: hang.sway }
+          : undefined
+      }
+    >
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={swap}
+        aria-label={`${current}. Tap to swap for ${next}`}
+        className={cn(
+          "cursor-pointer rounded-lg px-2 shadow-sm transition-[background-color,translate,box-shadow] hover:-translate-y-0.5 hover:shadow-md underline decoration-wavy decoration-2 underline-offset-[6px] duration-[120ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 active:scale-95",
+          className,
+        )}
+      >
+        {phase === "done" ? (
+          <span
+            key={current}
+            className={cn("inline-block", swapped && "animate-pop-in")}
+          >
+            {current}
+          </span>
+        ) : (
+          <span className="relative inline-block">
+            {/* Keeps the chip exactly the size of the final word. */}
+            <span className="invisible">{current}</span>
+            {/* The reel window: clips only top and bottom, fades the edges like a drum. */}
+            <span
+              aria-hidden="true"
+              className={cn(
+                "absolute inset-0 [clip-path:inset(0_-100vw)]",
+                phase === "spinning" &&
+                  "[mask-image:linear-gradient(to_bottom,transparent,black_22%,black_78%,transparent)]",
+              )}
+            >
+              <span
+                ref={stripRef}
+                className="absolute inset-x-0 top-0 flex flex-col items-center will-change-transform"
+              >
+                {reel.map((word, k) => (
+                  <span key={k} className="block whitespace-nowrap">
+                    {word}
+                  </span>
+                ))}
+              </span>
+            </span>
+          </span>
+        )}
+      </button>
+    </span>
   );
 }

@@ -34,6 +34,8 @@ export const RATE_LIMITS = {
   "account.address": { requests: 20, window: "10 m" },
   /** Google Maps lookups (autocomplete, place, reverse geocode, PIN code), per user: billed per call. */
   "maps.lookup": { requests: 90, window: "1 m" },
+  /** Weather mood for the bestsellers scene, per IP. Cached upstream, so this is generous. */
+  "weather.lookup": { requests: 30, window: "1 m" },
 } as const satisfies Record<string, Policy>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

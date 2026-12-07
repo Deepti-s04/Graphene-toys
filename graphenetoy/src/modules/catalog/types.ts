@@ -55,6 +55,9 @@ export type ProductCard = {
   image: ImageDto | null;
 };
 
+/** A newest toy for the landing hero: public content only, no price or stock. */
+export type NewArrival = { slug: string; name: string; categoryName: string; image: { url: string; alt: string } };
+
 export type ProductSort = "relevance" | "newest" | "price_asc" | "price_desc" | "name_asc";
 
 export type ProductListResponse = {

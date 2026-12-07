@@ -1,6 +1,9 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { createContext, use, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+
+import { bagItemForProduct } from "@/app/(store)/bag-actions";
 
 import {
   SAMPLE_TOYS,
@@ -59,7 +62,8 @@ type StorefrontContextValue = {
   toggleWishlist: (id: string, item?: FavouriteItem) => void;
   resetFilters: () => void;
   pickSurpriseToy: () => void;
-  addToBag: (id: string) => void;
+  /** Adds a landing-page toy (sample id = catalogue slug) as its real catalogue variant. */
+  addToBag: (id: string) => Promise<void>;
   /** Adds a catalogue item (keyed by variant id) that isn't one of the sample toys. */
   /** Adds `quantity` (default 1) of a catalogue item, keyed by variant id. */
   addItemToBag: (item: BagItem, options?: { openBag?: boolean; quantity?: number; silent?: boolean }) => void;
@@ -85,6 +89,7 @@ function scrollToFeatured() {
 }
 
 export function StorefrontProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
   const toys = SAMPLE_TOYS;
   const [age, setAge] = useState<AgeFilter>("all");
   const [category, setCategory] = useState<CategoryFilter>("all");
@@ -175,12 +180,17 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
     });
   }
 
-  function addToBag(id: string) {
-    changeQty(id, 1);
-    setBagBump((n) => n + 1);
-    const toy = toys.find((t) => t.id === id);
-    if (toy) showToast(`Added ${toy.name} to your bag`);
-    setBagOpen(true);
+  // Sample toys share their id with a catalogue product slug. Adding one puts the real
+  // catalogue variant in the bag (live price, stock cap), so checkout can sell it.
+  async function addToBag(id: string) {
+    const result = await bagItemForProduct(id);
+    if (!result.ok) return showToast(result.message);
+    if (result.kind === "options") return router.push(result.href);
+    if (result.kind === "sold_out") {
+      const toy = toys.find((t) => t.id === id);
+      return showToast(`${toy?.name ?? "That toy"} is sold out right now`);
+    }
+    addItemToBag(result.item);
   }
 
   function addItemToBag(

@@ -163,7 +163,7 @@ export function ReviewWheel() {
 
                     {/* Toy */}
                     <Link
-                      href={`/toys/${toy.id}`}
+                      href={`/shop/${toy.id}`}
                       draggable={false}
                       onClick={(event) => {
                         // A drag that ends on a card should not count as a tap.

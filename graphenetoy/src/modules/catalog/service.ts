@@ -20,6 +20,7 @@ import type {
   ProductListResponse,
   ProductSort,
   VariantDto,
+  NewArrival,
 } from "./types";
 
 /**
@@ -371,4 +372,29 @@ export async function getAgeGroupCounts(): Promise<Record<AgeGroup, number>> {
   cacheTag(catalogTags.all, catalogTags.categories);
   cacheLife(catalogCacheLife);
   return countProductsByAgeGroup();
+}
+
+// ---------------------------------------------------------------------------
+// New arrivals (landing hero)
+// ---------------------------------------------------------------------------
+
+/**
+ * The newest published toys that have a photo, for the landing hero. Public content only
+ * (no price or stock), so it is cached; publishing or editing a product refreshes it.
+ */
+export async function getNewArrivals(limit = 12): Promise<NewArrival[]> {
+  "use cache";
+  cacheTag(catalogTags.all, catalogTags.newArrivals);
+  cacheLife(catalogCacheLife);
+
+  const { rows } = await queryProductCards({ page: 1, pageSize: Math.min(limit * 2, 48) }, "newest");
+  return rows
+    .filter((row) => row.imageUrl)
+    .slice(0, limit)
+    .map((row) => ({
+      slug: row.slug,
+      name: row.name,
+      categoryName: row.categoryName,
+      image: { url: row.imageUrl!, alt: row.imageAlt ?? row.name },
+    }));
 }

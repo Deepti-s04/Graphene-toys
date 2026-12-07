@@ -5,6 +5,13 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,
+  async redirects() {
+    return [
+      // The sample-data toy page was replaced by the catalogue product page (ADR-020).
+      // Sample toy ids are the catalogue slugs.
+      { source: "/toys/:id", destination: "/shop/:id", permanent: true },
+    ];
+  },
   images: {
     // 75 is the default; 90 for the larger review-wheel product shots.
     qualities: [75, 90],
