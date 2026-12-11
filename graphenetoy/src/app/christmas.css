@@ -1,0 +1,452 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   CHRISTMAS TEST THEME (ADR-031).
+   Colours, whole site: CHRISTMAS_COLORS in src/app/layout.tsx adds .theme-christmas-colors
+   to <html>. Set it to false to bring back the everyday colours on every page.
+   Decorations, landing page only: CHRISTMAS_THEME in src/app/(store)/page.tsx adds
+   .theme-christmas around the page and renders <ChristmasDecor />.
+   To remove completely: delete this file, its imports in layout.tsx and page.tsx, both flags and
+   src/components/storefront/christmas/. Nothing outside .theme-christmas* / .xmas-* changes.
+
+   Colours: globals.css uses `@theme inline`, so utilities like bg-light-primary read
+   var(--ds-primary) directly, and Tailwind palette utilities (bg-amber-50 …) read
+   var(--color-amber-50). Overriding both on the wrapper re-colours only what's inside it. The everyday values are kept in globals.css (:root) untouched:
+     primary #005da8 · secondary #d9231b · tertiary #16742e · surface #fffbf2
+     surface-container-low #fdf3df · surface-container #f8e8c8 · on-surface #0a2540
+   ───────────────────────────────────────────────────────────────────────────── */
+
+/* Colours: .theme-christmas-colors sits on <html> (src/app/layout.tsx), so every page of the
+   site uses this scheme; it must be on <html>, the same element as globals.css :root, so the
+   shadcn tokens there (--background, --primary, --border …) pick these values up too.
+   .theme-christmas (landing page wrapper) adds the snow dots below. */
+.theme-christmas,
+.theme-christmas-colors {
+  /* Whole page coloured from the hero backdrop only (christmas-hero-backdrop.tsx):
+     reds #E8140F / #C20500 / #A80B0B / #8E0909 / #5E0505, gold #E3B35B / #C9953E,
+     snow white #FFFFFF / #EAF4FB and ice #D9EAF6. No green or blue accents. */
+  --ds-primary: #c20500;
+  --ds-on-primary: #ffffff;
+  --ds-primary-container: #8e0909;
+  --ds-on-primary-container: #ffffff;
+  --ds-secondary: #8e0909;
+  --ds-on-secondary: #ffffff;
+  --ds-secondary-container: #ffe3e0;
+  --ds-on-secondary-container: #5e0505;
+  /* Gold, darkened enough to read as text on the snow surfaces. */
+  --ds-tertiary: #8f6114;
+  --ds-on-tertiary: #ffffff;
+  --ds-tertiary-container: #e3b35b;
+  --ds-on-tertiary-container: #4a3005;
+  --ds-success: #8f6114;
+  --ds-warning: #a86a12;
+  /* Calm off-white with a hint of beige (owner: icy blue too cool, then greige too beige). Low-saturation
+     neutrals so the reds and gold carry the colour; flakes keep a soft shadow to stay visible. */
+  --ds-surface: #faf8f5;
+  --ds-background: #faf8f5;
+  --ds-surface-bright: #fdfcfa;
+  --ds-surface-dim: #ece6de;
+  --ds-surface-container-lowest: #ffffff;
+  --ds-surface-container-low: #fcfaf7;
+  --ds-surface-container: #f4f0ea;
+  --ds-surface-container-high: #eee9e2;
+  --ds-surface-container-highest: #e8e2d9;
+  --ds-surface-variant: #f4f0ea;
+  /* Text in the backdrop's darkest red. */
+  --ds-on-surface: #3a0606;
+  --ds-on-background: #3a0606;
+  --ds-on-surface-variant: #6e2a26;
+  --ds-outline: #8c5752;
+  --ds-outline-variant: #e6ddd3;
+  --ds-inverse-surface: #5e0505;
+  --ds-inverse-on-surface: #fdfcfa;
+  --ds-inverse-primary: #ffb4a9;
+
+  /* Tailwind's own palettes used for tints across the page (age chips, cards, badges),
+     remapped onto the same family: amber → gold, rose → red, sky → warm sand, emerald → copper,
+     violet → frost grey. */
+  --color-amber-50: #fdf7ea;
+  --color-amber-100: #faecc9;
+  --color-amber-200: #f4dc9f;
+  --color-amber-300: #ecc878;
+  --color-amber-400: #e3b35b;
+  --color-amber-500: #c9953e;
+  --color-amber-600: #a87a2c;
+  --color-amber-700: #87601f;
+  --color-amber-800: #6b4a17;
+  --color-amber-900: #533911;
+  --color-rose-50: #fff1f0;
+  --color-rose-100: #ffdedb;
+  --color-rose-200: #ffc0ba;
+  --color-rose-300: #ff958b;
+  --color-rose-400: #f25a4d;
+  --color-rose-500: #e8140f;
+  --color-rose-600: #c20500;
+  --color-rose-700: #a80b0b;
+  --color-rose-800: #8e0909;
+  --color-rose-900: #5e0505;
+  --color-sky-50: #faf6f1;
+  --color-sky-100: #f2ebe3;
+  --color-sky-200: #e6dbcf;
+  --color-sky-300: #d4c4b3;
+  --color-sky-400: #b8a28c;
+  --color-sky-500: #9a8470;
+  --color-sky-600: #7e6a58;
+  --color-sky-700: #665546;
+  --color-sky-800: #514438;
+  --color-sky-900: #40362d;
+  --color-emerald-50: #fbf1ea;
+  --color-emerald-100: #f6dcc9;
+  --color-emerald-200: #eebf9f;
+  --color-emerald-300: #e3a074;
+  --color-emerald-400: #d4804c;
+  --color-emerald-500: #b8652f;
+  --color-emerald-600: #9a4f22;
+  --color-emerald-700: #7c3f1c;
+  --color-emerald-800: #623218;
+  --color-emerald-900: #4c2714;
+  --color-violet-50: #f4f6f9;
+  --color-violet-100: #e6ebf1;
+  --color-violet-200: #d3dbe5;
+  --color-violet-300: #b8c4d3;
+  --color-violet-400: #96a6ba;
+  --color-violet-500: #76889f;
+  --color-violet-600: #5e6f85;
+  --color-violet-700: #4c5a6c;
+  --color-violet-800: #3e4958;
+  --color-violet-900: #333c48;
+}
+
+.theme-christmas {
+  /* Faint scattered snow dots behind everything (landing page only). */
+  background-image:
+    radial-gradient(circle at 10% 20%, rgb(255 255 255 / 0.9) 0 2px, transparent 3px),
+    radial-gradient(circle at 80% 60%, rgb(255 255 255 / 0.9) 0 2px, transparent 3px);
+  background-size: 140px 140px, 190px 190px;
+}
+
+/* ── Lights along the top ─────────────────────────────────────────────────── */
+.xmas-lights {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 45;
+  display: flex;
+  height: 30px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.xmas-lights-seg {
+  flex: 0 0 80px;
+  height: 30px;
+  overflow: visible;
+}
+.xmas-bulb {
+  animation: xmas-twinkle 2.4s ease-in-out infinite;
+  filter: drop-shadow(0 0 3px currentColor);
+}
+@keyframes xmas-twinkle {
+  0%, 100% { opacity: 1; filter: drop-shadow(0 0 4px currentColor); }
+  50% { opacity: 0.35; filter: none; }
+}
+
+/* ── Bells at both ends of the red banner ─────────────────────────────────── */
+.xmas-bells {
+  position: absolute;
+  top: 2px;
+  z-index: 1;
+  width: 54px;
+  height: auto;
+  pointer-events: none;
+  overflow: visible;
+}
+.xmas-bells-left { left: 12px; }
+.xmas-bells-right { right: 12px; }
+.xmas-bells {
+  transform-origin: 50% 0;
+  animation: xmas-sway 3.2s ease-in-out infinite;
+}
+.xmas-bell-l,
+.xmas-bell-r {
+  transform-box: view-box;
+  animation: xmas-ring 1.6s ease-in-out infinite;
+}
+.xmas-bell-l { transform-origin: 20px 18px; }
+.xmas-bell-r { transform-origin: 44px 18px; animation-delay: -0.8s; }
+@keyframes xmas-sway {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+@keyframes xmas-ring {
+  0%, 100% { transform: rotate(-12deg); }
+  50% { transform: rotate(12deg); }
+}
+
+/* ── Snow ─────────────────────────────────────────────────────────────────── */
+.xmas-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  overflow: hidden;
+  pointer-events: none;
+}
+.xmas-flake {
+  position: absolute;
+  top: -20px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #ffffff 0 55%, rgb(255 255 255 / 0.85) 68%, transparent 72%);
+  box-shadow: 0 0 3px rgb(120 90 70 / 0.4);
+  animation-name: xmas-fall, xmas-drift;
+  animation-timing-function: linear, ease-in-out;
+  animation-iteration-count: infinite, infinite;
+  animation-direction: normal, alternate;
+}
+.xmas-flake-star {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  box-shadow: none;
+  color: #ffffff;
+  line-height: 1;
+  text-shadow: 0 0 3px rgb(120 90 70 / 0.5);
+}
+@keyframes xmas-fall {
+  from { top: -20px; }
+  to { top: 105vh; }
+}
+@keyframes xmas-drift {
+  from { transform: translateX(-12px) rotate(0deg); }
+  to { transform: translateX(12px) rotate(180deg); }
+}
+
+/* ── Tree, presents cart (bottom-left, larger screens) ───────────────────── */
+.xmas-corner {
+  position: fixed;
+  bottom: 8px;
+  left: 10px;
+  z-index: 34;
+  display: none;
+  align-items: flex-end;
+  gap: 2px;
+  pointer-events: none;
+}
+@media (min-width: 768px) {
+  .xmas-corner { display: flex; }
+}
+.xmas-tree { overflow: visible; }
+.xmas-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: xmas-star 2s ease-in-out infinite;
+  filter: drop-shadow(0 0 4px #e3b35b);
+}
+.xmas-ornament { animation: xmas-twinkle 1.8s ease-in-out infinite; }
+@keyframes xmas-star {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50% { transform: scale(1.2) rotate(18deg); }
+}
+.xmas-cart { animation: xmas-cart-rock 2.4s ease-in-out infinite; transform-origin: 50% 100%; }
+.xmas-wheel { transform-box: view-box; animation: xmas-wheel 2.4s ease-in-out infinite; }
+@keyframes xmas-cart-rock {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  50% { transform: translateX(6px) rotate(-1.5deg); }
+}
+@keyframes xmas-wheel {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(90deg); }
+}
+
+/* ── Hero backdrop: red paper-cut village (christmas-hero-backdrop.tsx) ────── */
+.xmas-hero {
+  overflow: hidden;
+  background: linear-gradient(180deg, #5e0505 0%, #8a0808 45%, #a80b0b 100%);
+}
+.xmas-hero-land,
+.xmas-hero-sky {
+  position: absolute;
+  left: 0;
+  width: 100%;
+}
+.xmas-hero-land { bottom: 0; height: min(78%, 560px); }
+.xmas-hero-sky { top: 0; height: 60%; }
+.xmas-hero-bells {
+  top: calc(var(--site-header-h, 72px) + 10px);
+}
+/* Layers rise into place on load, then the sleigh glides in and floats (like the reference). */
+.xh-rise {
+  animation: xh-rise 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes xh-rise {
+  from { transform: translateY(90px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.xh-cloud {
+  animation: xh-cloud 9s ease-in-out infinite alternate;
+}
+.xh-cloud-2 { animation-duration: 11s; animation-delay: -3s; }
+.xh-cloud-3 { animation-duration: 7s; animation-delay: -5s; }
+@keyframes xh-cloud {
+  from { transform: translateX(-26px); }
+  to { transform: translateX(26px); }
+}
+.xh-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: xmas-star 2.4s ease-in-out infinite;
+  filter: drop-shadow(0 0 6px #e3b35b);
+}
+.xh-sleigh {
+  animation:
+    xh-sleigh-in 2.6s cubic-bezier(0.2, 0.7, 0.25, 1) 0.6s both,
+    xh-sleigh-float 4.5s ease-in-out 3.2s infinite alternate;
+}
+@keyframes xh-sleigh-in {
+  from { transform: translate(-1900px, 160px) rotate(-6deg); opacity: 0; }
+  20% { opacity: 1; }
+  to { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+}
+@keyframes xh-sleigh-float {
+  from { transform: translate(0, 0) rotate(0deg); }
+  to { transform: translate(-24px, -16px) rotate(-2deg); }
+}
+
+/* Light text on the red sky: hero copy, and the navbar while it's still transparent at the top
+   (same hooks the night-sky mode uses in globals.css). Buttons with their own light background
+   keep their normal colours. */
+.theme-christmas :is(.sky-scope, header[data-sky-clear]) .sky-ink:not([class^="bg-light-surface"], [class*=" bg-light-surface"]) {
+  color: #ffffff;
+}
+.theme-christmas header[data-sky-clear] .sky-ink:not([class^="bg-light-surface"], [class*=" bg-light-surface"]):hover {
+  color: #ffe08a;
+}
+.theme-christmas .sky-scope .sky-ink-muted {
+  color: #fde2df;
+  text-shadow: 0 1px 2px rgb(60 0 0 / 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-snow { display: none; }
+  .xmas-lights *,
+  .xmas-bells,
+  .xmas-bells *,
+  .xmas-corner *,
+  .xmas-hero * { animation: none !important; }
+}
+
+/* ── Santa caps (ADR-031) ─────────────────────────────────────────────────────
+   Elements marked data-xmas-cap get a Santa hat, only inside
+   .theme-christmas: "heading" = on the "C" of Curated toys. The attribute does nothing when
+   the theme is off. */
+.theme-christmas [data-xmas-cap] {
+  position: relative;
+}
+.theme-christmas [data-xmas-cap]::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  aspect-ratio: 64 / 56;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 56'%3E%3Cpath d='M8 44 C12 24 24 8 40 8 C50 8 56 14 58 24 L52 31 C48 22 42 20 38 26 C36 32 40 38 46 44 Z' fill='%23C8102E'/%3E%3Cpath d='M14 42 C18 26 26 14 38 12' stroke='%23E8434F' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3Crect x='3' y='39' width='49' height='13' rx='6.5' fill='%23ffffff' stroke='%23e5e7eb'/%3E%3Ccircle cx='55' cy='31' r='7' fill='%23ffffff' stroke='%23e5e7eb'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.18));
+  transform-origin: 30% 85%;
+  animation: xmas-cap-wobble 3.4s ease-in-out infinite;
+}
+/* Small, perched on the "C" of the Curated toys heading. */
+.theme-christmas [data-xmas-cap="heading"]::before {
+  width: 0.95em;
+  top: -0.62em;
+  left: -0.32em;
+  rotate: -22deg;
+}
+@keyframes xmas-cap-wobble {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(6deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-christmas [data-xmas-cap]::before { animation: none; }
+}
+
+/* ── Landing page: red, green, white, black and gold mix (owner request) ─────────────────
+   The rest of the site keeps the red/gold scheme above; only the landing wrapper mixes in
+   Christmas green and black. Red stays primary; green takes secondary and the hover state;
+   text turns near-black; the emerald scale becomes real pine greens and violet becomes
+   charcoal, so the age chips run red, gold, green, sand and black. */
+.theme-christmas {
+  --ds-primary-container: #1e6b38;
+  --ds-secondary: #1e6b38;
+  --ds-on-secondary: #ffffff;
+  --ds-secondary-container: #dcefe2;
+  --ds-on-secondary-container: #0f3d20;
+  --ds-success: #1e6b38;
+  --ds-on-surface: #161616;
+  --ds-on-background: #161616;
+  --ds-on-surface-variant: #4a4a4a;
+  --ds-outline: #7a7a7a;
+  --ds-inverse-surface: #161616;
+
+  --color-emerald-50: #eef7f1;
+  --color-emerald-100: #d6ecdd;
+  --color-emerald-200: #addbbd;
+  --color-emerald-300: #7fc49a;
+  --color-emerald-400: #4fae72;
+  --color-emerald-500: #2e8b57;
+  --color-emerald-600: #1e6b38;
+  --color-emerald-700: #185a2f;
+  --color-emerald-800: #144a27;
+  --color-emerald-900: #0f3d20;
+  --color-violet-50: #f4f4f4;
+  --color-violet-100: #e6e6e6;
+  --color-violet-200: #cccccc;
+  --color-violet-300: #a6a6a6;
+  --color-violet-400: #7a7a7a;
+  --color-violet-500: #555555;
+  --color-violet-600: #3d3d3d;
+  --color-violet-700: #2b2b2b;
+  --color-violet-800: #1f1f1f;
+  --color-violet-900: #161616;
+}
+
+/* Black band: the play marquee under the hero (owner: green, then charcoal, black, now dark grey).
+   Solid black (overrides the 80% bg-amber-50/80 tint so it does not wash out to grey); white
+   text, and the icons carry the Christmas colours: red, green, gold. */
+.theme-christmas [data-xmas-band="marquee"] {
+  --color-amber-300: #444444;
+  --ds-on-surface: #ffffff;
+  --ds-primary: #ff5a4e;
+  --ds-secondary: #5fbf82;
+  --ds-tertiary: #f2c46b;
+  /* Between the earlier charcoal (~#51504f on screen) and pure black #111111. */
+  background-color: #2e2e2e;
+}
+
+/* Curated toys buttons: red-to-green gradient (owner request; replaces the grey-button trial,
+   other buttons are back to the theme red). Only filled buttons/button-links in that section
+   (Add to bag, View more, selected age chip, reset). The gradient is twice as wide and slides
+   on hover so the hover still shows. */
+.theme-christmas #featured-toys :is(a, button).bg-light-primary {
+  background-image: linear-gradient(120deg, #c20500 0%, #8e0909 35%, #1e6b38 70%, #2e8b57 100%);
+  background-size: 200% 100%;
+  background-position: 0% 50%;
+  transition: background-position 300ms ease-out, transform 120ms ease-out;
+}
+.theme-christmas #featured-toys :is(a, button).bg-light-primary:hover {
+  background-position: 100% 50%;
+}
+
+/* Black band: the footer. Snow-white text, red stays for links and the button. */
+.theme-christmas [data-xmas-band="black"] {
+  --ds-surface-container-lowest: #141414;
+  --ds-surface-container-low: #1f1f1f;
+  --ds-on-surface: #ffffff;
+  --ds-on-surface-variant: #c9c9c9;
+  --ds-outline: #9a9a9a;
+  --ds-outline-variant: #2e2e2e;
+  --ds-primary: #e8140f;
+  --ds-primary-container: #1e6b38;
+}
+
+/* Free-shipping line: same deep red as the hero backdrop (.xmas-hero) instead of the brighter
+   primary red (owner request). Every page, while the Christmas colours are on. */
+.theme-christmas-colors [data-xmas-bar] {
+  background-color: #8a0808;
+  background-image: linear-gradient(90deg, #5e0505 0%, #8a0808 50%, #a80b0b 100%);
+}

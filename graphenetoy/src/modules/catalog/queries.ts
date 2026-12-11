@@ -43,9 +43,35 @@ export type ProductCardRow = {
  * leaves no tsquery syntax to inject. Returns null when nothing searchable remains.
  */
 export function toPrefixTsQuery(text: string): string | null {
-  const terms = text.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.slice(0, 8) ?? [];
+  const terms = searchTerms(text);
   return terms.length ? terms.map((term) => `${term}:*`).join(" & ") : null;
 }
+
+/** Lower-cased letter/digit words of a search, at most 8. Nothing else survives. */
+function searchTerms(text: string): string[] {
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.slice(0, 8) ?? [];
+}
+
+/**
+ * Fuzzy search (ADR-032). Shorter than this, trigram matches are mostly noise, so only the
+ * prefix full-text search runs.
+ */
+const FUZZY_MIN_CHARS = 3;
+/** word_similarity() floors: product names are matched more loosely than types (categories). */
+const NAME_SIMILARITY = 0.4;
+const TYPE_SIMILARITY = 0.5;
+
+/**
+ * Normalised text for trigram matching ("Remote  CAR!" → "remote car"), or null when too
+ * short. Only letters, digits and single spaces, so it is also safe inside LIKE patterns.
+ */
+export function toFuzzyText(text: string): string | null {
+  const fuzzy = searchTerms(text).join(" ");
+  return fuzzy.length >= FUZZY_MIN_CHARS ? fuzzy : null;
+}
+
+/** The search a listing runs: prefix full-text plus, when long enough, fuzzy name/type text. */
+type SearchTerms = { tsQuery: string; fuzzy: string | null };
 
 // Weighted search document: name (A), brand and category (B), short description (B),
 // description (C). Brand and category are part of it so "playorbit buggy" matches.
@@ -63,6 +89,7 @@ const SEARCH_DOCUMENT = Prisma.sql`(
 const FROM_PRODUCTS = Prisma.sql`
   FROM "Product" p
   JOIN "Category" c ON c."id" = p."categoryId"
+  LEFT JOIN "Category" pc ON pc."id" = c."parentId"
   LEFT JOIN "Brand" b ON b."id" = p."brandId"
   JOIN LATERAL (
     SELECT
@@ -79,15 +106,37 @@ const FROM_PRODUCTS = Prisma.sql`
     HAVING COUNT(*) > 0
   ) v ON true`;
 
-function whereClause(query: ProductListQuery, tsQuery: string | null) {
+/**
+ * How well a product's name, or its type (its category or that category's parent), matches
+ * the fuzzy text: 0 to 1. A type match counts a little less than a name match.
+ */
+function fuzzyScore(fuzzy: string) {
+  return Prisma.sql`GREATEST(
+    word_similarity(${fuzzy}, lower(p."name")),
+    0.8 * word_similarity(${fuzzy}, lower(c."name")),
+    0.7 * word_similarity(${fuzzy}, lower(coalesce(pc."name", '')))
+  )`;
+}
+
+function whereClause(query: ProductListQuery, search: SearchTerms | null) {
   const conditions: Prisma.Sql[] = [
     Prisma.sql`p."status" = 'PUBLISHED'`,
     Prisma.sql`c."isActive" = true`,
     Prisma.sql`(p."brandId" IS NULL OR b."isActive" = true)`,
   ];
 
-  if (tsQuery) {
-    conditions.push(Prisma.sql`${SEARCH_DOCUMENT} @@ to_tsquery('english', ${tsQuery})`);
+  if (search) {
+    // Exact/prefix words anywhere (name, brand, type, descriptions), or a close-enough
+    // spelling of the product's name or type: "robt" → Robot, "plushy" → Plush.
+    const fullText = Prisma.sql`${SEARCH_DOCUMENT} @@ to_tsquery('english', ${search.tsQuery})`;
+    conditions.push(
+      search.fuzzy
+        ? Prisma.sql`(${fullText}
+            OR word_similarity(${search.fuzzy}, lower(p."name")) >= ${NAME_SIMILARITY}
+            OR word_similarity(${search.fuzzy}, lower(c."name")) >= ${TYPE_SIMILARITY}
+            OR word_similarity(${search.fuzzy}, lower(coalesce(pc."name", ''))) >= ${TYPE_SIMILARITY})`
+        : fullText,
+    );
   }
   if (query.category) {
     // The category and every active subcategory below it.
@@ -146,10 +195,14 @@ export async function queryProductCards(
 ): Promise<{ rows: ProductCardRow[]; total: number }> {
   const tsQuery = query.q ? toPrefixTsQuery(query.q) : null;
   if (query.q && !tsQuery) return { rows: [], total: 0 };
+  const search: SearchTerms | null = tsQuery ? { tsQuery, fuzzy: toFuzzyText(query.q ?? "") } : null;
 
-  const where = whereClause(query, tsQuery);
-  const rank = tsQuery
-    ? Prisma.sql`ts_rank(${SEARCH_DOCUMENT}, to_tsquery('english', ${tsQuery}))`
+  const where = whereClause(query, search);
+  // Relevance: full-text rank plus how closely the name or type is spelled.
+  const rank = search
+    ? search.fuzzy
+      ? Prisma.sql`(ts_rank(${SEARCH_DOCUMENT}, to_tsquery('english', ${search.tsQuery})) + ${fuzzyScore(search.fuzzy)})`
+      : Prisma.sql`ts_rank(${SEARCH_DOCUMENT}, to_tsquery('english', ${search.tsQuery}))`
     : Prisma.sql`0`;
   const offset = (query.page - 1) * query.pageSize;
 
@@ -195,4 +248,66 @@ export async function countProductsByAgeGroup(): Promise<Record<AgeGroup, number
     ${FROM_PRODUCTS}
     WHERE p."status" = 'PUBLISHED' AND c."isActive" = true AND (p."brandId" IS NULL OR b."isActive" = true)`;
   return rows[0];
+}
+
+export type SearchTypeRow = { slug: string; name: string; parentName: string | null };
+
+/**
+ * Types (categories) whose name contains or closely matches the search, best first, for the
+ * header suggestions (ADR-032). Only active categories under an active (or no) parent.
+ */
+export async function querySearchTypes(text: string, limit: number): Promise<SearchTypeRow[]> {
+  const fuzzy = searchTerms(text).join(" ");
+  if (!fuzzy) return [];
+  const contains = `%${fuzzy}%`;
+  return prisma.$queryRaw<SearchTypeRow[]>`
+    SELECT c."slug", c."name", pc."name" AS "parentName"
+    FROM "Category" c
+    LEFT JOIN "Category" pc ON pc."id" = c."parentId"
+    WHERE c."isActive" = true AND (pc."id" IS NULL OR pc."isActive" = true)
+      AND (lower(c."name") LIKE ${contains}
+        OR (${fuzzy.length >= FUZZY_MIN_CHARS} AND word_similarity(${fuzzy}, lower(c."name")) >= ${TYPE_SIMILARITY}))
+    ORDER BY
+      (lower(c."name") LIKE ${`${fuzzy}%`}) DESC,
+      word_similarity(${fuzzy}, lower(c."name")) DESC,
+      c."sortOrder" ASC, c."name" ASC
+    LIMIT ${limit}`;
+}
+
+export type BestsellerStatRow = {
+  slug: string;
+  unitsSold: number;
+  reviewCount: number;
+  averageRating: number | null;
+};
+
+/**
+ * Per published product (ADR-033): units sold in the last `days` days, and published review
+ * count + average. Sold = order items of orders that went through (confirmed onwards),
+ * excluding cancelled, unpaid and returned orders.
+ */
+export async function queryBestsellerStats(days: number): Promise<BestsellerStatRow[]> {
+  return prisma.$queryRaw<BestsellerStatRow[]>`
+    SELECT
+      p."slug",
+      COALESCE(s."units", 0)::int AS "unitsSold",
+      COALESCE(r."count", 0)::int AS "reviewCount",
+      r."average"::float AS "averageRating"
+    FROM "Product" p
+    LEFT JOIN (
+      SELECT pv."productId", SUM(oi."quantity") AS "units"
+      FROM "OrderItem" oi
+      JOIN "Order" o ON o."id" = oi."orderId"
+      JOIN "ProductVariant" pv ON pv."id" = oi."variantId"
+      WHERE o."status" IN ('CONFIRMED', 'PROCESSING', 'READY_TO_SHIP', 'SHIPPED', 'DELIVERED', 'RETURN_REQUESTED')
+        AND o."createdAt" >= NOW() - make_interval(days => ${days}::int)
+      GROUP BY pv."productId"
+    ) s ON s."productId" = p."id"
+    LEFT JOIN (
+      SELECT "productId", COUNT(*) AS "count", AVG("rating") AS "average"
+      FROM "Review"
+      WHERE "status" = 'PUBLISHED'
+      GROUP BY "productId"
+    ) r ON r."productId" = p."id"
+    WHERE p."status" = 'PUBLISHED'`;
 }

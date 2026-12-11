@@ -13,6 +13,8 @@ export const catalogTags = {
   brands: "catalog:brands",
   /** Newest published toys with photos (landing hero). */
   newArrivals: "catalog:new-arrivals",
+  /** Units sold + review stats behind the bestseller ranking (ADR-033). */
+  bestsellers: "catalog:bestsellers",
   product: (slug: string) => `catalog:product:${slug}`,
 } as const;
 

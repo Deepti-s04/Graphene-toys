@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronRight, Heart, Menu, ScanSearch, ShoppingBag, UserRound, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Heart, Menu, ShoppingBag, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -9,13 +9,14 @@ import { cn } from "@/lib/utils";
 
 import { BrandLogo } from "./brand-logo";
 import { MegaMenuPanel, type MegaMenuId } from "./nav-mega-menu";
+import { SearchBox } from "./search-box";
 import { useStorefront } from "./storefront-provider";
 
 /** Nav items that open a mega menu on hover (desktop). */
 const MEGA_TRIGGERS = [
   { id: "shop", label: "Shop all", kind: "bag", href: "/shop" },
-  { id: "ages", label: "Ages", kind: "chick", href: "/#shop-by-age" },
-  { id: "categories", label: "Categories", kind: "block", href: "/#toy-categories" },
+  { id: "ages", label: "Ages", kind: "chick", href: "/shop" },
+  { id: "categories", label: "Categories", kind: "block", href: "/shop" },
   { id: "bestsellers", label: "Bestsellers", kind: "star", href: "/bestsellers" },
   { id: "gifts", label: "Gifts", kind: "gift", href: "/gifts" },
 ] as const satisfies readonly { id: MegaMenuId; label: string; kind: string; href: string }[];
@@ -26,14 +27,14 @@ const MEGA_CLOSE_MS = 260;
 const MEGA_LEAVE_MS = 180;
 
 const navLinkClass =
-  "group inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 font-body text-label-lg font-bold text-light-on-surface transition-[background-color,color,translate,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:bg-light-surface-container-lowest hover:text-light-primary hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary";
+  "sky-ink group inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 font-body text-label-lg font-bold text-light-on-surface transition-[background-color,color,translate,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:bg-light-surface-container-lowest hover:text-light-primary hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary";
 
 const iconButtonClass =
-  "group/icon inline-flex size-10 items-center justify-center rounded-xl bg-light-surface-container-lowest text-light-on-surface-variant shadow-sm ring-1 ring-black/5 transition-[background-color,color,translate,box-shadow,scale] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary";
+  "sky-ink group/icon inline-flex size-10 items-center justify-center rounded-xl bg-light-surface-container-lowest text-light-on-surface-variant shadow-sm ring-1 ring-black/5 transition-[background-color,color,translate,box-shadow,scale] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary";
 
 export function AnnouncementBar({ showKidTested = true }: { showKidTested?: boolean }) {
   return (
-    <div className="bg-light-primary px-4 py-2 text-center text-light-on-primary">
+    <div data-xmas-bar className="bg-light-primary px-4 py-2 text-center text-light-on-primary">
       <p className="font-body text-label-sm">
         Free shipping over ₹999 · {showKidTested ? "Kid-tested, parent-approved · " : ""}Gift-ready boxes
       </p>
@@ -83,9 +84,10 @@ export function SiteHeader({ current, transparent = false }: { current?: Current
       root.style.removeProperty("--site-header-h");
     };
   }, [transparent]);
-  const clear = transparent && !scrolled && !mega && !menuOpen;
-  /** Icon buttons with no fill while the header is clear. */
-  const clearIcon = clear && "bg-transparent shadow-none ring-0 hover:bg-white/40";
+  /** Landing page with no menu open: clear at the top, frosted glass once scrolled. */
+  const see = transparent && !mega && !menuOpen;
+  /** Icon buttons with no fill while the header is see-through. */
+  const clearIcon = see && "bg-transparent shadow-none ring-0 hover:bg-white/40";
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -164,11 +166,23 @@ export function SiteHeader({ current, transparent = false }: { current?: Current
         // Keyboard: close once focus moves out of the header and panel.
         if (mega && !event.currentTarget.contains(event.relatedTarget as Node | null)) closeMega(true);
       }}
+      data-sky-clear={see && !scrolled ? "" : undefined}
       className={cn(
         "sticky top-0 z-30 transition-[background-color,backdrop-filter,box-shadow] duration-300",
-        clear ? "bg-transparent" : "bg-light-surface/95 shadow-sm backdrop-blur-sm",
+        see ? "bg-transparent" : "bg-light-surface/95 shadow-sm backdrop-blur-sm",
       )}
     >
+      {/* Landing page, scrolled: frosted glass that fades out below the bar instead of
+          ending in a hard edge (the blur layer reaches past the header and is masked). */}
+      {transparent && (
+        <div
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute inset-x-0 top-0 -bottom-10 -z-10 bg-linear-to-b from-white/45 via-white/25 to-transparent backdrop-blur-md backdrop-saturate-150 transition-opacity duration-300 [mask-image:linear-gradient(to_bottom,black_50%,transparent)]",
+            see && scrolled ? "opacity-100" : "opacity-0",
+          )}
+        />
+      )}
       <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-5 px-gutter-md py-4 lg:px-page-margin">
         {/* Below lg: menu button on the left, logo centred. */}
         <button
@@ -184,10 +198,10 @@ export function SiteHeader({ current, transparent = false }: { current?: Current
 
         <Link
           href="/#top"
-          className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary max-lg:absolute max-lg:left-1/2 max-lg:-translate-x-1/2"
+          className="group flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary max-lg:absolute max-lg:left-1/2 max-lg:-translate-x-1/2"
         >
-          <BrandLogo preload />
-          <span className="hidden font-headline text-title-lg tracking-tight text-light-on-surface sm:inline">
+          <BrandLogo size="lg" preload pop />
+          <span className="sky-ink hidden font-headline text-title-lg tracking-tight text-light-on-surface sm:inline">
             Graphene Toys
           </span>
         </Link>
@@ -205,7 +219,7 @@ export function SiteHeader({ current, transparent = false }: { current?: Current
                   aria-current="page"
                   onPointerEnter={() => mega && !megaClosing && closeMega()}
                   onFocus={() => mega && !megaClosing && closeMega()}
-                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 font-body text-label-lg font-bold text-light-primary underline decoration-2 underline-offset-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+                  className="sky-ink inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 font-body text-label-lg font-bold text-light-primary underline decoration-2 underline-offset-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
                 >
                   <NavBuddy kind={item.kind} />
                   {item.label}
@@ -243,44 +257,13 @@ export function SiteHeader({ current, transparent = false }: { current?: Current
         </nav>
 
         <div className="flex items-center justify-end gap-3 lg:flex-1 lg:flex-initial">
-          <form
-            role="search"
-            onSubmit={(event) => {
-              event.preventDefault();
-              document.getElementById("featured-toys")?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
-            className="group/search hidden w-full max-w-xs items-center gap-2 rounded-full bg-light-surface-container-low py-1.5 pr-2 pl-1.5 shadow-sm transition-[background-color,box-shadow] duration-200 ease-out focus-within:bg-light-surface-container-lowest focus-within:shadow-ambient focus-within:ring-2 focus-within:ring-light-primary lg:flex"
-          >
-            <button
-              type="submit"
-              aria-label="Submit search"
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-200 text-amber-950 shadow-sm transition-transform duration-200 ease-out group-focus-within/search:-rotate-12 group-focus-within/search:bg-light-primary group-focus-within/search:text-light-on-primary hover:scale-110 active:scale-90"
-            >
-              <ScanSearch className="size-[18px]" aria-hidden="true" />
-            </button>
-            <input
-              ref={searchRef}
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              aria-label="Search toys, ages, or brands"
-              aria-keyshortcuts="/"
-              placeholder="Search robots, blocks, plush..."
-              className="w-full border-none bg-transparent p-0 font-body text-body-md text-light-on-surface outline-none placeholder:text-light-outline"
-            />
-            <kbd
-              aria-hidden="true"
-              className="rounded-sm bg-light-surface-container px-1.5 py-0.5 font-mono text-[11px] text-light-on-surface-variant transition-opacity duration-150 group-focus-within/search:opacity-0"
-            >
-              /
-            </kbd>
-          </form>
+          <SearchBox variant="desktop" query={query} setQuery={setQuery} inputRef={searchRef} />
 
           {/* One tidy tray for the account actions, like the Ages/Gifts buddies' toy box. */}
           <div
             className={cn(
               "flex items-center gap-3 rounded-2xl px-3 py-2 transition-[background-color,box-shadow] duration-300 sm:gap-4 sm:px-4",
-              clear ? "bg-transparent" : "bg-light-surface-container-low shadow-sm",
+              see ? "bg-transparent" : "bg-light-surface-container-low shadow-sm",
             )}
           >
             <button
@@ -328,7 +311,7 @@ export function SiteHeader({ current, transparent = false }: { current?: Current
               className={cn(
                 iconButtonClass,
                 "relative bg-light-primary text-light-on-primary ring-0 shadow-sky-700/25 hover:bg-light-primary-container hover:text-light-on-primary",
-                clear && "bg-transparent text-light-on-surface-variant shadow-none hover:bg-white/40 hover:text-light-primary",
+                see && "bg-transparent text-light-on-surface-variant shadow-none hover:bg-white/40 hover:text-light-primary",
               )}
             >
               <ShoppingBag
@@ -382,8 +365,8 @@ export function SiteHeader({ current, transparent = false }: { current?: Current
 
 const MENU_LINKS = [
   { href: "/shop", label: "Shop all", kind: "bag" },
-  { href: "/#shop-by-age", label: "Ages", kind: "chick" },
-  { href: "/#toy-categories", label: "Categories", kind: "block" },
+  { href: "/shop", label: "Ages", kind: "chick" },
+  { href: "/shop", label: "Categories", kind: "block" },
   { href: "/bestsellers", label: "Bestsellers", kind: "star" },
   { href: "/gifts", label: "Gifts", kind: "gift" },
 ] as const;
@@ -460,41 +443,18 @@ function MobileMenu({
           </button>
         </div>
 
-        <form
-          role="search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            onClose();
-            document
-              .getElementById("featured-toys")
-              ?.scrollIntoView({ behavior: "smooth", block: "start" });
-          }}
-          className="flex items-center gap-2 rounded-full bg-light-surface-container-low py-1.5 pr-3 pl-1.5 shadow-sm transition-[background-color,box-shadow] duration-200 focus-within:bg-light-surface-container-lowest focus-within:shadow-ambient focus-within:ring-2 focus-within:ring-light-primary"
-        >
-          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-200 text-amber-950">
-            <ScanSearch className="size-[18px]" aria-hidden="true" />
-          </span>
-          <input
-            type="search"
-            enterKeyHint="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            aria-label="Search toys, ages, or brands"
-            placeholder="Search robots, blocks, plush..."
-            className="w-full border-none bg-transparent p-0 font-body text-body-md text-light-on-surface outline-none placeholder:text-light-outline"
-          />
-        </form>
+        <SearchBox variant="mobile" query={query} setQuery={setQuery} onNavigate={onClose} />
 
         <nav aria-label="Menu">
           <ul className="flex flex-col gap-1">
             {MENU_LINKS.map((link, i) => {
               const here =
-                (link.href === "/shop" && onShop) ||
+                (link.label === "Shop all" && onShop) ||
                 (link.href === "/bestsellers" && current === "bestsellers") ||
                 (link.href === "/gifts" && current === "gifts");
               return (
                 <li
-                  key={link.href}
+                  key={link.label}
                   style={{ animationDelay: `${60 + i * 40}ms` }}
                   className="animate-pop-in"
                 >

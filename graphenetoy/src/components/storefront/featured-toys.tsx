@@ -2,13 +2,14 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Heart, LoaderCircle, SearchX, ShoppingCart, X } from "lucide-react";
+import { ArrowRight, Heart, LoaderCircle, SearchX, ShoppingCart, X } from "lucide-react";
 import { useTransition } from "react";
 
 import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { AGE_LABELS, SITE_IMAGES, type SampleToy } from "@/modules/catalog/sample-toys";
 
+import { BrowseForKid } from "./browse-for-kid";
 import { useStorefront, type AgeFilter } from "./storefront-provider";
 
 const AGE_CHIPS: { age: AgeFilter; label: string; idle: string }[] = [
@@ -41,23 +42,30 @@ export function FeaturedToys() {
 
   return (
     <section id="featured-toys" className="mx-auto max-w-7xl scroll-mt-24 px-gutter-md py-section-lg lg:px-page-margin">
-      <div className="mb-gutter-xl flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-        <div className="flex items-center gap-3.5">
-          <Image
-            src={SITE_IMAGES.curated}
-            alt=""
-            width={96}
-            height={96}
-            className="h-12 w-12 shrink-0 rounded-2xl border-2 border-amber-300 object-cover shadow-sm"
-          />
-          <div className="flex flex-col gap-1">
-            <h2 className="font-headline text-headline-lg-mobile text-balance text-light-on-surface lg:text-headline-lg">
-              Curated toys
-            </h2>
-            <p className="font-body text-body-md text-light-on-surface-variant" aria-live="polite">
-              Showing {filteredToys.length} of {toys.length} toys
-            </p>
+      {/* Title on the left, "Shop for a kid" on the right; age chips in a row underneath. */}
+      <div className="mb-gutter-xl flex flex-col gap-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <Image
+              src={SITE_IMAGES.curated}
+              alt=""
+              width={96}
+              height={96}
+              className="h-12 w-12 shrink-0 rounded-2xl border-2 border-amber-300 object-cover shadow-sm"
+            />
+            <div className="flex flex-col gap-1">
+              <h2
+                data-xmas-cap="heading"
+                className="font-headline text-headline-lg-mobile text-balance text-light-on-surface lg:text-headline-lg"
+              >
+                Curated toys
+              </h2>
+              <p className="font-body text-body-md text-light-on-surface-variant" aria-live="polite">
+                Showing {filteredToys.length} of {toys.length} toys
+              </p>
+            </div>
           </div>
+          <BrowseForKid age={age} onPick={filterByAge} />
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5" role="group" aria-label="Filter by age group">
@@ -119,6 +127,19 @@ export function FeaturedToys() {
           </button>
         </div>
       )}
+
+      <div className="mt-gutter-xl flex justify-center">
+        <Link
+          href="/shop"
+          className="group/more inline-flex items-center gap-2 rounded-full bg-light-primary px-7 py-3 font-body text-label-lg text-light-on-primary transition-colors duration-[120ms] ease-out hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 active:scale-95"
+        >
+          View more
+          <ArrowRight
+            className="size-4 transition-transform duration-200 ease-out group-hover/more:translate-x-1"
+            aria-hidden="true"
+          />
+        </Link>
+      </div>
     </section>
   );
 }

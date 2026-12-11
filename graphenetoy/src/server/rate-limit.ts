@@ -32,6 +32,10 @@ export const RATE_LIMITS = {
   "reviews.write": { requests: 10, window: "10 m" },
   /** Saving addresses, per user. */
   "account.address": { requests: 20, window: "10 m" },
+  /** Adding, editing or removing kids' play profiles, per user. */
+  "account.kids": { requests: 30, window: "10 m" },
+  /** Landing page "Browse for <kid>" reading the shopper's kids, per user. */
+  "account.kids.read": { requests: 60, window: "1 m" },
   /** Google Maps lookups (autocomplete, place, reverse geocode, PIN code), per user: billed per call. */
   "maps.lookup": { requests: 90, window: "1 m" },
   /** Weather mood for the bestsellers scene, per IP. Cached upstream, so this is generous. */

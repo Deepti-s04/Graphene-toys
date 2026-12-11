@@ -16,7 +16,7 @@ import { SiteFooter } from "@/components/storefront/site-footer";
 import { AnnouncementBar, SiteHeader } from "@/components/storefront/site-header";
 import { StorefrontProvider } from "@/components/storefront/storefront-provider";
 import { AppError } from "@/server/api/errors";
-import { getProductBySlug, listProducts } from "@/modules/catalog/service";
+import { getProductBySlug, getProductMeta, listProducts } from "@/modules/catalog/service";
 import type { ProductDetail } from "@/modules/catalog/types";
 import { getMyReview, getRatingSummary, listReviews } from "@/modules/reviews/service";
 import { getSession } from "@/server/authz";
@@ -37,7 +37,8 @@ async function findProduct(slug: string): Promise<ProductDetail | null> {
 
 export async function generateMetadata({ params }: PageProps<"/shop/[slug]">): Promise<Metadata> {
   const { slug } = await params;
-  const product = await findProduct(slug);
+  // Cached content only (no live stock read), so the <head> can be prerendered.
+  const product = await getProductMeta(slug);
   if (!product) return { title: "Toy not found · Graphene Toys" };
   return {
     title: `${product.name} · Graphene Toys`,

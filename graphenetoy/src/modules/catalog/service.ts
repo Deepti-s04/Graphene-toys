@@ -4,10 +4,18 @@ import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { notFound } from "@/server/api/errors";
 import { catalogCacheLife, catalogTags } from "./cache";
-import { activeCategoryExists, countProductsByAgeGroup, queryProductCards, type ProductCardRow } from "./queries";
+import {
+  activeCategoryExists,
+  countProductsByAgeGroup,
+  queryProductCards,
+  queryBestsellerStats,
+  querySearchTypes,
+  type ProductCardRow,
+} from "./queries";
 import type { AgeGroup } from "./schemas";
 import type { ProductListQuery } from "./schemas";
 import { MAX_LINE_QTY } from "./constants";
+import { BESTSELLER_WINDOW_DAYS, type BestsellerStats } from "./bestsellers";
 import type {
   Availability,
   BagVariantDto,
@@ -19,6 +27,7 @@ import type {
   ProductDetail,
   ProductListResponse,
   ProductSort,
+  SearchSuggestions,
   VariantDto,
   NewArrival,
 } from "./types";
@@ -73,6 +82,34 @@ export async function listProducts(query: ProductListQuery): Promise<ProductList
   };
 }
 
+/**
+ * Header search suggestions (ADR-032): up to 3 types (categories) and 5 toys, using the same
+ * fuzzy name/type search as the shop listing, so a suggestion never disagrees with
+ * "See all results". Live, never cached.
+ */
+export async function suggestSearch(text: string): Promise<SearchSuggestions> {
+  const q = text.trim().slice(0, 100);
+  if (!q) return { types: [], products: [] };
+  const [types, { rows }] = await Promise.all([
+    querySearchTypes(q, 3),
+    queryProductCards({ q, page: 1, pageSize: 5 }, "relevance"),
+  ]);
+  return {
+    types,
+    products: rows.map((row) => {
+      const card = toProductCard(row);
+      return {
+        slug: card.slug,
+        name: card.name,
+        categoryName: card.category.name,
+        pricePaise: card.price.pricePaise,
+        priceVaries: card.priceVaries,
+        image: card.image ? { url: card.image.url, alt: card.image.alt } : null,
+      };
+    }),
+  };
+}
+
 function toProductCard(row: ProductCardRow): ProductCard {
   return {
     id: row.id,
@@ -120,6 +157,19 @@ export async function getProductBySlug(slug: string): Promise<ProductDetail> {
   const totalAvailable = variants.reduce((sum, variant) => sum + (availableByVariant.get(variant.id) ?? 0), 0);
 
   return { ...content, variants, availability: availabilityOf(totalAvailable) };
+}
+
+/**
+ * Title, description and photos for a product page's <head>: cached content only, no live
+ * stock read, so metadata can be prerendered. Null if unknown or unpublished.
+ */
+export async function getProductMeta(
+  slug: string,
+): Promise<Pick<ProductContent, "name" | "shortDescription" | "description" | "images"> | null> {
+  const content = await getProductContent(slug);
+  return content
+    ? { name: content.name, shortDescription: content.shortDescription, description: content.description, images: content.images }
+    : null;
 }
 
 async function getProductContent(slug: string): Promise<ProductContent | null> {
@@ -397,4 +447,27 @@ export async function getNewArrivals(limit = 12): Promise<NewArrival[]> {
       categoryName: row.categoryName,
       image: { url: row.imageUrl!, alt: row.imageAlt ?? row.name },
     }));
+}
+
+// ---------------------------------------------------------------------------
+// Bestsellers (header menu, /bestsellers)
+// ---------------------------------------------------------------------------
+
+/**
+ * Units sold (last BESTSELLER_WINDOW_DAYS days) and published review stats per product slug,
+ * for `rankBestsellers` (ADR-033). Aggregates only, no customer data, so it is cached;
+ * new orders and reviews show up within the cache lifetime (about 5 minutes).
+ */
+export async function getBestsellerStats(): Promise<BestsellerStats> {
+  "use cache";
+  cacheTag(catalogTags.all, catalogTags.bestsellers);
+  cacheLife(catalogCacheLife);
+
+  const rows = await queryBestsellerStats(BESTSELLER_WINDOW_DAYS);
+  return Object.fromEntries(
+    rows.map((row) => [
+      row.slug,
+      { unitsSold: row.unitsSold, reviewCount: row.reviewCount, averageRating: row.averageRating },
+    ]),
+  );
 }

@@ -8,11 +8,12 @@ import { StorefrontProvider } from "@/components/storefront/storefront-provider"
 
 // /bestsellers: the falling-cards scene with the hanging ribbon, dressed for the shopper's
 // local weather, then the ranked list. Static shell; everything lively runs in the browser.
-// The list is the landing page's sample toys ranked by review count, like the header menu.
+// The list is the landing page's toys ranked by units sold, rating and review count (ADR-033),
+// like the header menu; live stats load in the browser.
 
 export const metadata: Metadata = {
   title: "Bestsellers · Graphene Toys",
-  description: "The toys families keep coming back for, ranked by parents' reviews.",
+  description: "The toys families keep coming back for, ranked by what sells most and what parents rate highest.",
 };
 
 export default function BestsellersPage() {

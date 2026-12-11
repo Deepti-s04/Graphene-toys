@@ -6,10 +6,11 @@ import Link from "next/link";
 
 import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { AGE_LABELS, SAMPLE_TOYS, SITE_IMAGES, type AgeGroup } from "@/modules/catalog/sample-toys";
+import { AGE_LABELS, SAMPLE_TOYS, SITE_IMAGES, type AgeGroup, type SampleToy } from "@/modules/catalog/sample-toys";
 import { BULK_TIERS, GIFT_OCCASIONS } from "@/modules/gifting/bulk";
 
 import { BestsellerPodium } from "./bestseller-podium";
+import { useBestsellers } from "./use-bestsellers";
 import { TierLadder } from "./gifts-experience";
 
 // Desktop header mega menus for Shop all, Ages, Categories and Bestsellers. Opened by
@@ -53,7 +54,17 @@ const CATEGORY_TILES: Tile[] = [
   { href: "/shop?category=baby-and-toddler", title: "Baby & Toddler", caption: "Gentle first toys", image: "/images/toys/soft-blocks.jpg" },
 ];
 
-const BESTSELLERS = [...SAMPLE_TOYS].sort((a, b) => b.reviews - a.reviews);
+/** Bestseller tiles; the order comes from live sales, ratings and reviews (ADR-033). */
+function bestsellerTile(toy: SampleToy): Tile {
+  return {
+    href: `/shop/${toy.id}`,
+    title: toy.name,
+    caption: formatInr(toy.pricePaise),
+    image: toy.image,
+    imagePosition: toy.imagePosition,
+    rating: toy.rating,
+  };
+}
 
 export const MEGA_MENUS: Record<MegaMenuId, MegaMenu> = {
   shop: {
@@ -89,14 +100,8 @@ export const MEGA_MENUS: Record<MegaMenuId, MegaMenu> = {
     blurb: "The toys families keep coming back for.",
     cta: { href: "/bestsellers", label: "Open the bestsellers page" },
     layout: "podium",
-    tiles: BESTSELLERS.map((toy) => ({
-      href: `/shop/${toy.id}`,
-      title: toy.name,
-      caption: formatInr(toy.pricePaise),
-      image: toy.image,
-      imagePosition: toy.imagePosition,
-      rating: toy.rating,
-    })),
+    // Filled in MegaMenuPanel from useBestsellers(), so the order is live.
+    tiles: SAMPLE_TOYS.map(bestsellerTile),
   },
   gifts: {
     title: "Gifts & bulk orders",
@@ -132,7 +137,9 @@ export function MegaMenuPanel({
   /** Pointer moved onto empty panel space (not the menu's content): the header closes it. */
   onEmptyHover: () => void;
 }) {
-  const menu = MEGA_MENUS[id];
+  const bestsellers = useBestsellers();
+  const base = MEGA_MENUS[id];
+  const menu = id === "bestsellers" ? { ...base, tiles: bestsellers.map(bestsellerTile) } : base;
   const columns = menu.tiles.length >= 8 ? "lg:grid-cols-4" : menu.tiles.length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-4";
   const itemStyle = (i: number) => ({ animationDelay: `${TILE_START_MS + i * TILE_STEP_MS}ms` });
   const itemClass = "motion-safe:animate-[mega-item_900ms_cubic-bezier(0.075,0.82,0.165,1)_both]";
@@ -193,7 +200,7 @@ export function MegaMenuPanel({
           // Top three on a podium, then the rest as ordinary tiles, sliding in left to right.
           <div className="flex min-w-0 flex-col gap-gutter-lg">
             <div style={itemStyle(1)} className={itemClass}>
-              <BestsellerPodium toys={BESTSELLERS.slice(0, 3)} onNavigate={onNavigate} />
+              <BestsellerPodium toys={bestsellers.slice(0, 3)} onNavigate={onNavigate} />
             </div>
             <div className="flex flex-col gap-gutter-sm">
               <p style={itemStyle(2)} className={cn("font-mono text-mono-md text-light-on-surface-variant", itemClass)}>

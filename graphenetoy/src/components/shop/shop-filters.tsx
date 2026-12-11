@@ -118,7 +118,8 @@ export function ShopFilters(props: FilterData & { total: number }) {
   );
 }
 
-function FilterPanel({ categories, brands, ageCounts, active }: FilterData) {
+function FilterPanel({ categories, ageCounts, active }: FilterData) {
+  // No Brand filter (owner request); brand links from old URLs still show as a removable chip.
   const { update } = useShopNavigation();
   const count = activeFilterCount(active);
 
@@ -215,28 +216,6 @@ function FilterPanel({ categories, brands, ageCounts, active }: FilterData) {
               />
             </li>
           ))}
-        </ul>
-      </FilterGroup>
-
-      <FilterGroup title="Brand">
-        <ul className="flex flex-col gap-0.5">
-          {brands
-            .filter((brand) => brand.productCount > 0)
-            .map((brand) => {
-              const selected = active.brands.includes(brand.slug);
-              const next = selected ? active.brands.filter((slug) => slug !== brand.slug) : [...active.brands, brand.slug];
-              return (
-                <li key={brand.slug}>
-                  <OptionRow
-                    kind="checkbox"
-                    selected={selected}
-                    onSelect={() => update({ brand: next.length ? next.join(",") : null })}
-                    label={brand.name}
-                    count={brand.productCount}
-                  />
-                </li>
-              );
-            })}
         </ul>
       </FilterGroup>
 

@@ -288,6 +288,10 @@
   58% { transform: translate(calc(var(--dx) * 1.15), calc(var(--dy) + 60px)) rotate(400deg); opacity: 0; }
   100% { opacity: 0; }
 }
+@keyframes moon-float {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-6px) rotate(-1deg); }
+}
 @keyframes fog-drift {
   from { transform: translateX(-8%); }
   to { transform: translateX(8%); }
@@ -643,4 +647,18 @@ html {
       animation-duration: 0.01ms !important;
     }
   }
+}
+
+/* Night sky on the landing hero (hero-weather.tsx sets html[data-sky="night"]): hero text
+   and the navbar, while it's still transparent at the top, switch to light ink so they read
+   on the dark sky. Scoped to the hero (.sky-scope) and the clear header only. */
+html[data-sky="night"] :is(.sky-scope, header[data-sky-clear]) .sky-ink {
+  color: rgb(255 255 255);
+}
+html[data-sky="night"] header[data-sky-clear] .sky-ink:hover {
+  color: rgb(253 230 138);
+}
+html[data-sky="night"] .sky-scope .sky-ink-muted {
+  color: rgb(226 232 240);
+  text-shadow: 0 1px 2px rgb(15 23 42 / 0.5);
 }

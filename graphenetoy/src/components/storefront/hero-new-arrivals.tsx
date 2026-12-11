@@ -13,11 +13,11 @@ import type { NewArrival } from "@/modules/catalog/types";
 // the pick is made, then pop in, so the server's order never flashes. Below the fan, a
 // "New arrivals" link opens /new-arrivals.
 
-/** Slots left to right: tilt, vertical offset and backdrop. The middle card is featured. */
+/** Slots left to right: tilt, vertical offset and backdrop. The middle card sits on top. */
 const SLOTS = [
   { tilt: "-rotate-6", offset: "translate-y-6", bg: "bg-sky-100", hideOnMobile: true, featured: false },
   { tilt: "rotate-3", offset: "translate-y-0", bg: "bg-amber-100", hideOnMobile: false, featured: false },
-  { tilt: "rotate-0", offset: "translate-y-3", bg: "bg-light-secondary", hideOnMobile: false, featured: true },
+  { tilt: "rotate-0", offset: "translate-y-3", bg: "bg-sky-100", hideOnMobile: false, featured: true },
   { tilt: "-rotate-3", offset: "translate-y-0", bg: "bg-rose-100", hideOnMobile: false, featured: false },
   { tilt: "rotate-6", offset: "translate-y-6", bg: "bg-amber-300", hideOnMobile: true, featured: false },
 ] as const;
@@ -64,10 +64,9 @@ export function HeroNewArrivals({ toys }: { toys: NewArrival[] }) {
                   slot.tilt,
                   slot.offset,
                   slot.bg,
-                  slot.featured && "p-5 sm:p-7",
                 )}
               >
-                <span className={cn("relative block h-full w-full overflow-hidden", slot.featured && "rounded-lg shadow-lg")}>
+                <span className="relative block h-full w-full overflow-hidden">
                   <Image
                     src={toy.image.url}
                     alt={toy.image.alt}
