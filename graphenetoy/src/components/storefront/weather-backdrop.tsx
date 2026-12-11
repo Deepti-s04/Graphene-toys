@@ -88,7 +88,10 @@ export function WeatherBackdrop({ scene }: { scene: Scene }) {
           "absolute inset-0",
           time === "dawn" && "bg-linear-to-b from-rose-200/60 via-amber-100/45 to-transparent",
           time === "dusk" && "bg-linear-to-b from-indigo-200/55 via-rose-200/45 to-orange-100/30",
-          night && (grey ? "bg-linear-to-b from-slate-400/60 via-indigo-200/40 to-transparent" : "bg-linear-to-b from-indigo-300/70 via-indigo-200/45 to-indigo-50/20"),
+          night &&
+            (grey
+              ? "bg-linear-to-b from-[rgb(8_9_14/0.98)] via-[rgb(22_24_34/0.88)] to-[rgb(68_71_86/0.42)]"
+              : "bg-linear-to-b from-[rgb(3_4_11/0.99)] via-[rgb(9_12_30/0.92)] to-[rgb(34_40_76/0.48)]"),
           time === "day" && grey && "bg-linear-to-b from-slate-300/55 via-slate-200/30 to-transparent",
           time === "day" && !grey && hot && "bg-linear-to-bl from-amber-200/70 via-sky-200/45 to-transparent",
           time === "day" && !grey && !hot && cold && "bg-linear-to-b from-[rgb(122_178_226/0.82)] via-[rgb(172_210_240/0.58)] to-[rgb(222_237_249/0.22)]",
@@ -121,10 +124,32 @@ export function WeatherBackdrop({ scene }: { scene: Scene }) {
           />
         ))}
       {night && condition !== "storm" && (
-        <div className={cn("absolute top-8 right-[8%] size-24", grey && "opacity-50")}>
-          <div className="absolute inset-0 rounded-full bg-amber-50 shadow-[0_0_50px_18px_rgb(254_243_199/0.55)]" />
-          {/* Crescent: a sky-coloured disc over the moon. */}
-          <div className="absolute top-[-8%] left-[28%] size-[88%] rounded-full bg-indigo-300/90 blur-[1px]" />
+        <div
+          className={cn("absolute top-[12%] right-[9%] size-28 motion-safe:animate-[moon-float_9s_ease-in-out_infinite]", grey && "opacity-55")}
+        >
+          {/* Soft halo, then a glowing crescent with a hint of the dark side and a few craters. */}
+          <div className="absolute -inset-10 rounded-full bg-[radial-gradient(circle,rgb(255_244_214/0.35),rgb(255_244_214/0.08)_45%,transparent_70%)]" />
+          <svg viewBox="0 0 100 100" className="relative size-full drop-shadow-[0_0_18px_rgb(255_240_200/0.7)]">
+            <defs>
+              <radialGradient id="moon-face" cx="35%" cy="35%" r="75%">
+                <stop offset="0" stopColor="#fffdf3" />
+                <stop offset="0.6" stopColor="#fbefc6" />
+                <stop offset="1" stopColor="#e9d49a" />
+              </radialGradient>
+              <mask id="moon-crescent">
+                <rect width="100" height="100" fill="white" />
+                <circle cx="66" cy="38" r="40" fill="black" />
+              </mask>
+            </defs>
+            {/* Earthshine: the unlit part, just visible. */}
+            <circle cx="50" cy="50" r="44" fill="rgb(200 210 255 / 0.12)" />
+            <g mask="url(#moon-crescent)">
+              <circle cx="50" cy="50" r="44" fill="url(#moon-face)" />
+              <circle cx="24" cy="58" r="5" fill="#e7d39b" opacity="0.7" />
+              <circle cx="36" cy="78" r="3.5" fill="#e7d39b" opacity="0.6" />
+              <circle cx="18" cy="40" r="2.5" fill="#e7d39b" opacity="0.55" />
+            </g>
+          </svg>
         </div>
       )}
 
@@ -184,10 +209,10 @@ export function WeatherBackdrop({ scene }: { scene: Scene }) {
               ? "text-slate-500/75"
               : grey
                 ? night
-                  ? "text-slate-400/70"
+                  ? "text-slate-500/60"
                   : "text-slate-300/85"
                 : night
-                  ? "text-indigo-100/70"
+                  ? "text-indigo-200/25"
                   : "text-white/90",
           )}
           style={{

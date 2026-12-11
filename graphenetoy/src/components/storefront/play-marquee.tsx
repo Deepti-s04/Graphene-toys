@@ -14,7 +14,7 @@ const ITEMS: { label: string; icon: LucideIcon; color: string; motion: string }[
 // Animated play-world sliding bar. The track renders the items twice for a seamless loop.
 export function PlayMarquee() {
   return (
-    <div className="overflow-hidden border-y border-amber-300/80 bg-amber-50/80 py-4" aria-hidden="true">
+    <div data-xmas-band="marquee" className="overflow-hidden border-y border-amber-300/80 bg-amber-50/80 py-4" aria-hidden="true">
       {/* Spacing sits on each item (not `gap`) so the -50% loop point lines up exactly. */}
       <div className="animate-marquee items-center">
         {[0, 1].map((copy) =>

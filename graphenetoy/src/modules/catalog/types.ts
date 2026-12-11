@@ -145,3 +145,16 @@ export type BagVariantDto = {
   /** min(sellable stock, MAX_LINE_QTY); 0 when sold out. */
   maxQty: number;
 };
+
+/** Header search suggestions (ADR-032): matching types (categories) and the best few toys. */
+export type SearchSuggestions = {
+  types: { slug: string; name: string; parentName: string | null }[];
+  products: {
+    slug: string;
+    name: string;
+    categoryName: string;
+    pricePaise: number;
+    priceVaries: boolean;
+    image: { url: string; alt: string } | null;
+  }[];
+};

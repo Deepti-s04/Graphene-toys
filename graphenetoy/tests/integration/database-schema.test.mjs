@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 const migrationsRoot = path.join(repoRoot, "prisma/migrations");
@@ -21,6 +22,11 @@ const EXPECTED_MIGRATIONS = [
   "011_operations",
   "012_search_and_constraints",
   "013_phone_number",
+  "014_checkout",
+  "015_reviews_and_product_details",
+  "016_kid_profiles",
+  "017_kid_gender",
+  "018_fuzzy_search",
 ];
 
 describe("GrapheneToy PostgreSQL schema & migrations (TSE-DB-001)", () => {
@@ -28,7 +34,8 @@ describe("GrapheneToy PostgreSQL schema & migrations (TSE-DB-001)", () => {
   let db;
 
   before(async () => {
-    db = new PGlite();
+    // 018_fuzzy_search needs pg_trgm.
+    db = new PGlite({ extensions: { pg_trgm } });
     await db.waitReady;
 
     const dirs = fs

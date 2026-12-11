@@ -9,14 +9,14 @@ import { useState } from "react";
 import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { useHydrated } from "@/lib/use-hydrated";
-import { AGE_LABELS, SAMPLE_TOYS } from "@/modules/catalog/sample-toys";
+import { type RankedToy } from "@/modules/catalog/bestsellers";
+import { AGE_LABELS } from "@/modules/catalog/sample-toys";
 
 import { BestsellerDrop } from "./bestseller-drop";
+import { useBestsellers } from "./use-bestsellers";
 
 // /bestsellers page body: the scene (ribbon, falling cards) with a control to re-drop the
-// pile, then the ranked list.
-
-const RANKED = [...SAMPLE_TOYS].sort((a, b) => b.reviews - a.reviews);
+// pile, then the ranked list. Ranked by units sold, rating and review count (ADR-033).
 
 const MEDALS = [
   "bg-amber-300 text-amber-950 ring-amber-400",
@@ -27,13 +27,14 @@ const MEDALS = [
 export function BestsellersExperience() {
   const hydrated = useHydrated();
   const [round, setRound] = useState(0);
+  const ranked = useBestsellers();
 
   return (
     <>
       <section className="mx-auto max-w-7xl px-gutter-md pt-gutter-lg pb-section lg:px-page-margin">
         <div className="mb-gutter-md flex flex-wrap items-end justify-between gap-gutter-md">
           <div className="flex flex-col gap-1">
-            <p className="font-mono text-mono-md text-light-tertiary">Ranked by parents&apos; reviews</p>
+            <p className="font-mono text-mono-md text-light-tertiary">Ranked by sales, ratings &amp; reviews</p>
             <h1 className="font-headline text-headline-lg-mobile text-balance md:text-headline-lg">
               The toys everyone&apos;s talking about
             </h1>
@@ -56,19 +57,19 @@ export function BestsellersExperience() {
         <div className="rounded-xl border border-slate-400/70 bg-linear-to-b from-slate-50 to-slate-200/70 shadow-[0_1px_0_rgb(255_255_255/0.9)_inset,0_12px_32px_-16px_rgb(51_65_85/0.35)]">
           {hydrated ? (
             // `round` re-mounts the scene: a fresh random pile drops in.
-            <BestsellerDrop key={round} toys={RANKED} variant="page" />
+            <BestsellerDrop key={round} toys={ranked} variant="page" />
           ) : (
             <div className="h-[min(44rem,calc(100dvh-8rem))] min-h-[40rem]" />
           )}
         </div>
       </section>
 
-      <RankedList />
+      <RankedList ranked={ranked} />
     </>
   );
 }
 
-function RankedList() {
+function RankedList({ ranked }: { ranked: RankedToy[] }) {
   const reduceMotion = useReducedMotion();
   return (
     <section aria-labelledby="ranked-title" className="mx-auto max-w-7xl px-gutter-md pb-section-lg lg:px-page-margin">
@@ -81,7 +82,7 @@ function RankedList() {
         </Link>
       </div>
       <ol className="grid grid-cols-1 gap-gutter-md sm:grid-cols-2 lg:grid-cols-4">
-        {RANKED.map((toy, i) => (
+        {ranked.map((toy, i) => (
           <motion.li
             key={toy.id}
             initial={reduceMotion ? false : { opacity: 0, y: 24 }}
@@ -116,6 +117,7 @@ function RankedList() {
                 <span className="inline-flex items-center gap-1 font-body text-label-sm text-light-on-surface-variant tabular-nums">
                   <Star className="size-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
                   {toy.rating} · {toy.reviews} reviews
+                  {toy.unitsSold > 0 && ` · ${toy.unitsSold} sold`}
                 </span>
               </span>
               <span className="font-headline text-title-md text-light-on-surface transition-colors duration-200 group-hover:text-light-primary">

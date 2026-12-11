@@ -1,26 +1,31 @@
 import { ChevronRight } from "lucide-react";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import { getNewArrivals } from "@/modules/catalog/service";
 
 import { HeroSwapHeadline } from "./hero-swap-headline";
 import { HeroNewArrivals, HeroNewArrivalsSkeleton } from "./hero-new-arrivals";
-import { HeroWeatherBackdrop } from "./hero-weather";
 import { SurpriseButton } from "./surprise-button";
 
-export function Hero() {
+/** `backdrop` replaces the dot grid (the landing page passes the Christmas scene, ADR-031). */
+export function Hero({ backdrop }: { backdrop?: ReactNode } = {}) {
   return (
-    // Pulled up under the transparent header (its height is --site-header-h), so the sky
-    // fills the space behind the navbar too.
-    <section className="relative isolate -mt-[var(--site-header-h,72px)] overflow-hidden pt-[var(--site-header-h,72px)]">
-      {/* Local weather (rain / snow / sun / pleasant sky) behind everything. */}
-      <HeroWeatherBackdrop />
+    // Pulled up under the transparent header (its height is --site-header-h), so the dots
+    // fill the space behind the navbar too.
+    <section className="sky-scope relative isolate -mt-[var(--site-header-h,72px)] overflow-hidden pt-[var(--site-header-h,72px)]">
+      {backdrop ?? (
+        // Dot grid backdrop, faded toward the edges.
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 bg-[radial-gradient(var(--color-light-outline-variant)_1.5px,transparent_1.5px)] bg-size-[22px_22px] mask-[radial-gradient(ellipse_at_top,black_30%,transparent_75%)]"
+        />
+      )}
       <div className="mx-auto flex max-w-7xl flex-col items-center px-gutter-md pt-gutter-xl pb-section-lg text-center lg:px-page-margin">
         <div>
           <HeroSwapHeadline />
         </div>
 
-        <p className="mt-5 max-w-xl [text-shadow:0_1px_0_rgb(255_255_255/0.8)] font-body text-body-lg text-pretty text-light-on-surface-variant">
+        <p className="mt-5 max-w-xl [text-shadow:0_1px_0_rgb(255_255_255/0.8)] font-body text-body-lg text-pretty text-light-on-surface-variant sky-ink-muted">
           Safe, screen-free toys that keep kids curious, creative and happily busy, picked by age or play
           style.
         </p>

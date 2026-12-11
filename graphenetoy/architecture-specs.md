@@ -45,7 +45,7 @@ This file summarises it and logs how it is being implemented.
 
 ## Current State
 
-_Last updated: 2026-12-04_
+_Last updated: 2026-12-08_
 
 - **Milestone:** M1 (Foundation) — in progress.
 - Done: Next.js 16 + TypeScript app scaffolded (App Router, `src/`, Tailwind, ESLint).
@@ -93,6 +93,8 @@ _Last updated: 2026-12-04_
 - Done: Order-confirmed email (ADR-018): outbox → Inngest → Resend, retried, sent once.
   SMS function written but switched off until the client's DLT/2Factor setup.
 - Done: Admin area at `/admin` (ADR-019): dashboard, orders, inventory, products, reviews. One admin role.
+- Done: Kids' play profiles on `/account` (ADR-028): name + date of birth, age worked out on every visit, two cards per row, gender (migration `017_kid_gender`, ADR-029). Migration `016_kid_profiles`.
+- Done: Header search with suggestions and fuzzy name/type matching (ADR-032). Migration `018_fuzzy_search` (pg_trgm).
 - Not started: Live Neon DB provisioning, Docker Compose, CI, 2Factor SMS wiring, `/terms` and `/privacy` pages.
 
 ## Next Steps (M1 — Foundation)
@@ -133,8 +135,8 @@ Exit criteria (RFC §16.2): local one-command setup; migrations run; CI green.
 - [ ] Ratings on `/shop` cards (average + count from `Review`).
 - [ ] Admin: category and brand CRUD (products/variants are done), refunds, shipments (Delhivery), customers list.
 - [ ] Image upload via Cloudinary adapter (admin product form takes image links until then).
-- [ ] Search at scale: stored `searchVector` column (trigger-maintained) + GIN index, and
-      `pg_trgm` for typos, once EXPLAIN on realistic data shows it's needed.
+- [ ] Search at scale: stored `searchVector` column (trigger-maintained) + GIN index, once
+      EXPLAIN on realistic data shows it's needed. (`pg_trgm` typo tolerance is done, ADR-032.)
 
 ## Open Decisions (RFC §17.1 — do not resolve without the owner)
 
@@ -699,3 +701,163 @@ Template:
 - **Also:** the hero's weather tag and "Match my weather" (browser geolocation) were removed;
   weather now comes from IP location only, with the season as fallback.
 - **Why:** Project owner request.
+
+### ADR-028 — Kids' play profiles with age-matched picks
+- **Date:** 2026-12-08 · **Status:** Accepted
+- **Decision:** `/account` replaces the "Coming soon" block with kids' play profiles: cards showing
+  name, date of birth and age, two per row (third kid goes under the first), up to 8 kids,
+  edit / remove, and a subtle "Add kid profile" link above the right-hand column.
+  - **Age is never stored.** `KidProfile` (migration `016_kid_profiles`) holds only `name` and
+    `birthDate` (`DATE`). The age is worked out from the birth date on every read
+    (`src/modules/kids/age.ts`, calendar dates as `YYYY-MM-DD`, "today" in Asia/Kolkata), so
+    each kid gets a year older on their birthday with no job running. The form shows the
+    age live as the date is picked (read-only).
+  - No toy recommendations on the account page (owner request). The catalogue already filters
+    by a child's age (`listProducts({ age })`) for when ages are used for suggestions elsewhere.
+  - Server Actions `saveKidAction` / `deleteKidAction` (`src/app/account/kid-actions.ts`):
+    sign-in, `account.kids` rate limit (30/10 min/user), Zod (name ≤40 letters; date real, not
+    in the future, age 0–18), owner-scoped writes. Rows cascade-delete with the user.
+  - Kept minimal on purpose: children's data, only name and birth date.
+- **Not included yet:** using kids' ages for suggestions elsewhere (landing page, product
+  page, emails such as birthday reminders).
+- **Why:** Project owner request.
+
+### ADR-029 — Kid gender and animated kid characters on the landing page
+- **Date:** 2026-12-10 · **Status:** Partly reverted (2026-12-10): the landing-page characters were removed at the owner's request; the `gender` field stays on kid profiles · Extends ADR-028
+- **Decision:** Kid profiles gain `gender` (`KidGender` enum `GIRL` / `BOY` / `UNSPECIFIED`, shown as
+  Female / Male / Prefer not to say; migration `017_kid_gender`, existing rows default to
+  `UNSPECIFIED`). On the landing page's Curated toys age chips, each signed-in shopper's kids
+  appear over the chip for their age band (`kid-characters.tsx`, SVG + CSS keyframes in `globals.css`):
+  girl character, boy character, or a boy with an army cut for "Prefer not to say".
+  - 1 kid in a band: sits on the chip (legs dangling), looks left / right / up, waves with a
+    "Hii!" bubble, kicks or giggles, picked at random every ~2–3 s.
+  - 2 kids: sit side by side and high-five on a loop.
+  - 3+ kids: play hopscotch on top of the chip (up to 6 drawn).
+  - Data: Server Action `myKidCharacters` (`src/app/(store)/kid-actions.ts`), called from the browser
+    after hydration so the landing page stays static. Returns only first name, gender and age in
+    years for the signed-in user (`account.kids.read` 60/min/user); signed out or any error → none.
+  - Decorative only (`aria-hidden`); no animation under reduced motion.
+- **Why:** Project owner request.
+
+### ADR-030 — "Browse for <kid>" on the landing page
+- **Date:** 2026-12-11 · **Status:** Accepted
+- **Decision:** Under the Curated toys age chips (right side), signed-in shoppers with kid profiles
+  see "Browse for <name>" (one kid) or "Browse for" + a dropdown of names (several). Picking a kid
+  selects the age chip for that kid's age today (`browse-for-kid.tsx`). Data from Server Action
+  `myKidsForBrowsing` (`src/app/(store)/kid-actions.ts`), called after hydration so the page stays
+  static; returns only first name and age band (`account.kids.read` 60/min/user); signed out or
+  any error → hidden.
+- **Why:** Project owner request.
+
+### ADR-031 — Christmas test theme on the landing page (switchable)
+- **Date:** 2026-12-11 · **Status:** Accepted (testing; may be reverted)
+- **Decision:** `CHRISTMAS_THEME` in `src/app/(store)/page.tsx` wraps the landing page in
+  `.theme-christmas` and renders `ChristmasDecor` + `ChristmasBanner`
+  (`src/components/storefront/christmas/`). `src/app/christmas.css` overrides the `--ds-*`
+  colour roles inside that wrapper only (red primary, evergreen secondary, gold tertiary, snowy
+  surfaces; works because `@theme inline` utilities read `--ds-*` directly), and styles the
+  decorations: twinkling lights across the top, swinging bells, snowfall, Santa's sleigh with
+  reindeer flying across, a tree and a gift cart (bottom-left, md+), and a "Merry Christmas"
+  banner. Decorations are `aria-hidden`, pointer-events-none, server-rendered; reduced motion
+  hides snow/sleigh and stops the rest. Everyday colours in `globals.css` are untouched.
+- **2026-12-11 update (reverted the same day at the owner's request):** styled after the owner's reference (bedimcode
+  `responsive-christmas-website-4`): a paper-cut village scene replaces the top bar
+  (`christmas-scene.tsx`: red sky, paper mountains, layered tree with gold star, white/gold houses,
+  icy pines, white sleigh silhouette, snowy hills, "Merry Christmas" in Galada), primary red
+  `hsl(1 100% 38%)`, Montserrat for all text on the page (next/font, scoped to the wrapper). The
+  reference repo has no licence, so none of its SVGs or code are used; the art is drawn from scratch.
+- **Revert:** set `CHRISTMAS_THEME = false`; to remove completely, also delete the `christmas.css`
+  import, `christmas.css` and the `christmas/` folder.
+- **Why:** Project owner request (test).
+- **2026-12-11, later (owner request):** Santa's flying sleigh with gifts removed, and the red
+  top banner removed. The hero (and the transparent navbar over it) now sits on a red paper-cut
+  village backdrop after the reference (`christmas-hero-backdrop.tsx`, passed to `Hero` through a
+  new optional `backdrop` prop): sky gradient, clouds, paper mountains, layered tree with gold
+  star, houses, icy pines, snowy hills, bells, and a white sleigh silhouette that glides in on
+  load and then floats. Primary red is the reference's `hsl(1 100% 38%)`; hero and clear-navbar
+  text turn white. Page layout and fonts are unchanged. Nothing is copied from the unlicensed repo.
+- **2026-12-11, colours (owner request):** the whole landing page takes its colours from the hero
+  backdrop only: reds (primary `#c20500`, secondary `#8e0909`), gold tertiary `#8f6114`, snow/ice
+  surfaces (`#d9eaf6` …), dark-red text `#3a0606`. Tailwind's amber/rose/sky/emerald/violet
+  scales are remapped inside `.theme-christmas` (gold, red, ice, copper, frost grey) so tinted
+  chips and cards follow too; decorations (lights, corner tree, gift cart) use the same palette.
+- **2026-12-11, whole site (owner request):** the same colour scheme now covers every page (shop,
+  product, account, checkout, auth, admin). `CHRISTMAS_COLORS` in `src/app/layout.tsx` adds
+  `.theme-christmas-colors` to `<html>`; `christmas.css` is imported there after `globals.css`.
+  It goes on `<html>`, not `<body>`, because the shadcn tokens in `globals.css` (`--background`,
+  `--primary`, `--border` …) are declared on `:root` as `var(--ds-*)` and only resolve against
+  overrides on that same element. Lights, snow, the hero backdrop and the corner tree/cart stay on
+  the landing page only. Revert colours site-wide: `CHRISTMAS_COLORS = false`.
+- **2026-12-11, warmer background (owner request):** the icy-blue surfaces read too cool and too
+  loud on every page. Surfaces are now a calm, low-saturation warm snow (`#f4efe9` surface,
+  `#faf7f3` bright, `#eee7df` container, outline-variant `#ddd1c4`), and the remapped `sky` scale
+  is a warm sand instead of ice. Reds and gold are unchanged. Snowflake shadows turned warm brown
+  so white flakes still show on the lighter background.
+- **2026-12-11, lighter background (owner request):** the warm greige read too beige. Surfaces are
+  now off-white with a hint of beige (`#faf8f5` surface, `#fcfaf7` low, `#f4f0ea` container,
+  `#ffffff` lowest, outline-variant `#e6ddd3`). A trial calmer red on the Curated toys buttons was
+  tried and reverted; primary stays `#c20500`.
+- **2026-12-11, green trees (owner request):** every Christmas tree is green: the big hero pine
+  (`#2F8F4E` / `#1E6B38`), the two smaller hero pines (`#4FAE72` / `#2E8B57`, were icy white) and
+  the corner tree's tiers (`#3FA266`, `#2E8B57`, `#1F6B3F`). Gold star, garland and ornaments
+  unchanged; the rest of the backdrop stays red, white and gold.
+- **2026-12-11, landing colour mix (owner request):** the landing page is no longer only red: it
+  mixes red, green, white, black and gold. Inside `.theme-christmas` (landing only): secondary and
+  the button hover state are pine green `#1e6b38`, text is near-black `#161616`, the emerald scale
+  is real greens and violet is charcoal (age chips run red/gold/green/sand/black). The play marquee
+  (`data-xmas-band="green"`) is a green band with white text; the footer (`data-xmas-band="black"`)
+  is black with white text. The hero's back mountains are green, the front ones red. The
+  `data-xmas-band` attributes do nothing outside `.theme-christmas`. Other pages keep red/gold.
+- **2026-12-11, marquee band (owner request):** the play marquee band is charcoal (`#262626`,
+  border `#3a3a3a`, `data-xmas-band="charcoal"`) instead of green, with white text and red/green/gold
+  icons; it stays a shade lighter than the black footer.
+- **2026-12-11, black marquee, grey buttons (owner request):** the play marquee is solid black
+  `#111111` (`data-xmas-band="marquee"`); filled buttons on the landing page (`a`/`button` with
+  `bg-light-primary`) are grey `#5a5a5a`, hover `#3a3a3a`. Red remains for links, icons and the hero.
+- **2026-12-11, gradient buttons (owner request):** grey buttons reverted; landing buttons are the
+  theme red again. Only the Curated toys section's filled buttons (`#featured-toys`, `a`/`button`
+  with `bg-light-primary`) get a red-to-green gradient that slides toward green on hover.
+- **2026-12-11, marquee shade (owner request):** marquee band `#2e2e2e` (border `#444444`): darker than the earlier charcoal, lighter than black.
+- **2026-12-11, free-shipping line (owner request):** `AnnouncementBar` (`data-xmas-bar`) uses the hero's deep red gradient (`#5e0505` to `#a80b0b`) on every page while the Christmas colours are on.
+
+### ADR-032 — Header search: suggestions, fuzzy name and type matching
+- **Date:** 2026-12-11 · **Status:** Accepted · Extends ADR-012 (search)
+- **Decision:** The header search box (desktop and mobile menu, `search-box.tsx`) now searches the
+  real catalogue instead of scrolling to Curated toys.
+  - **Typing** (2+ characters, 180 ms debounce) shows a dropdown: up to 3 **types** (categories,
+    with their parent) → `/shop?category=`, up to 5 **toys** (photo, type, price) → `/shop/[slug]`,
+    and "See all results" → `/shop?q=`. Enter opens the highlighted suggestion, otherwise
+    `/shop?q=`. Arrow keys, Escape and outside clicks work; ARIA combobox/listbox. The landing
+    grid still filters live from the same `query`, as before.
+  - **Fuzzy matching** (PostgreSQL `pg_trgm`, migration `018_fuzzy_search`: extension + trigram
+    GIN indexes on `lower(Product.name)` and `lower(Category.name)`). A product matches when the
+    existing prefix full-text search matches (name, brand, type, descriptions) **or**, for
+    searches of 3+ characters, `word_similarity` with its name is ≥ 0.4 or with its type
+    (category, or the category's parent) is ≥ 0.5. So "robt" finds robots and "plushy" finds the
+    Plush type. Relevance = `ts_rank` + the best of name similarity, 0.8 × type, 0.7 × parent type.
+    Same rules on `/shop?q=`, `GET /api/products?q=` and the suggestions, so they always agree.
+  - Server Action `searchSuggestions` (`src/app/(store)/search-actions.ts`): public data only,
+    `catalog.search` rate limit per IP (shared with the API), input 2–100 chars; any failure shows
+    no suggestions. Not cached (live prices).
+  - Thresholds live in `src/modules/catalog/queries.ts` (`NAME_SIMILARITY`, `TYPE_SIMILARITY`,
+    `FUZZY_MIN_CHARS`); tune on real data.
+- **Why:** Project owner request: finish search, fuzzy by name, and search by type.
+
+### ADR-033 — Bestsellers ranked by sales, rating and review count
+- **Date:** 2026-12-11 · **Status:** Accepted · Refines ADR-021 (ranking was review count only)
+- **Decision:** The header Bestsellers menu (podium + tiles) and `/bestsellers` (falling cards and
+  the chart) rank the landing toys by one score (`src/modules/catalog/bestsellers.ts`):
+  `0.5 × sales + 0.3 × rating + 0.2 × reviews`, each 0–1.
+  - **Sales:** units in orders created in the last 90 days with status Confirmed → Delivered or
+    Return requested (not pending payment, cancelled or returned); log-scaled against the top seller.
+  - **Rating:** Bayesian average (10 phantom 4★ reviews), so a lone 5★ can't beat many 4.8★.
+  - **Reviews:** published review count, log-scaled against the most-reviewed toy.
+  - A signal nobody has yet (e.g. no sales) drops out and the others share its weight.
+    Toys with no live reviews keep their sample rating/count. Ties: units, reviews, name.
+  - Data: `getBestsellerStats()` (aggregates only, `"use cache"`, tag `catalog:bestsellers`,
+    ~5 min lifetime) via Server Action `bestsellerStats` (`catalog.read` rate limit), fetched once
+    per page load in the browser (`use-bestsellers.ts`) so the pages stay static; first paint
+    uses the sample figures, then re-ranks. Failure → sample figures. The chart shows "· N sold".
+  - Weights and window are constants in `bestsellers.ts`; tune with the owner.
+- **Why:** Project owner request: bestsellers by most sold, ratings and reviews together.
+- **2026-12-11, layout (owner mock-up):** Curated toys header: title left, a "Shop for a kid" pill (kids' initials + "+", menu of names with age band, "Add a kid profile" → `/account`) top right; age chips in one row underneath. One kid: "Shop for <name>".

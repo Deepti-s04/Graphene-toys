@@ -44,7 +44,7 @@ const HANG = [
 export function HeroSwapHeadline() {
   return (
     <div className="flex flex-col items-center gap-3">
-      <h1 className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-2 font-headline text-display-lg-mobile text-balance text-light-on-surface md:text-display-lg">
+      <h1 className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-2 font-headline text-display-lg-mobile text-balance text-light-on-surface sky-ink md:text-display-lg">
         {WORDS.map((word, i) => (
           <span key={i} className="inline-flex items-baseline">
             <SwapWord
@@ -56,7 +56,7 @@ export function HeroSwapHeadline() {
           </span>
         ))}
       </h1>
-      <p className="font-mono text-mono-md text-light-on-surface-variant">
+      <p className="font-mono text-mono-md text-light-on-surface-variant sky-ink-muted">
         Tap a highlighted word to swap it
       </p>
     </div>

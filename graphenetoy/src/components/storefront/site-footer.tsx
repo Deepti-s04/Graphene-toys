@@ -13,7 +13,7 @@ export function SiteFooter() {
   const { filterByAge, filterByCategory } = useStorefront();
 
   return (
-    <footer className="mt-gutter-xl border-t border-light-outline-variant bg-light-surface-container-lowest">
+    <footer data-xmas-band="black" className="mt-gutter-xl border-t border-light-outline-variant bg-light-surface-container-lowest">
       <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-gutter-md py-section md:grid-cols-12 lg:px-page-margin">
         <div className="flex flex-col gap-4 md:col-span-5">
           <div className="flex items-center gap-2.5">
@@ -78,7 +78,7 @@ export function SiteFooter() {
           <ul className="flex flex-col gap-2 font-body text-body-md text-light-on-surface-variant">
             {["Shipping & returns", "Safety standards", "Gift wrapping", "Contact us"].map((label) => (
               <li key={label}>
-                <Link href="/#gift-promise" className={linkClass}>
+                <Link href="/gifts" className={linkClass}>
                   {label}
                 </Link>
               </li>
