@@ -2,13 +2,15 @@
 
 import { Check, Copy, RotateCcw } from "lucide-react";
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-// Welcome gift card on /account, sealed in a holographic cobalt card pack. Drag across the
-// top strip to tear it open (or press "Open it"): the flap rips off, the card slides out, the
-// pack drops away and the holo card tilts and shines with the pointer.
+// Welcome gift card on /account, sealed in a holographic cobalt card pack. Drag (laptop) or
+// swipe (phone) across the top strip to tear it open (or press "Open it"): the flap rips off,
+// the card slides out, the pack drops away and the holo card tilts and shines with the pointer.
+// "Pack it up again" plays it backwards: the pack rises back, the card slides in, the flap
+// flies back on, then a shine sweeps across, the pack squishes and a gold seal stamps on.
 // EXAMPLE ONLY: the 5% code is not applied at checkout yet (no coupons, TSE-DB-001 §12).
 
 export const WELCOME_CODE = "FIRST5";
@@ -95,14 +97,22 @@ function StarMascot({ className }: { className?: string }) {
 
 const PACK_BG = "bg-linear-to-br from-blue-500 via-blue-700 to-indigo-900";
 
-export function HoloGiftPack({ firstName }: { firstName: string }) {
-  const [round, setRound] = useState(0);
-  return <PackStage key={round} firstName={firstName} onReseal={() => setRound((n) => n + 1)} />;
-}
+/** Reseal timeline (seconds): pack back up, card in, flap on, then the seal. */
+const SEAL = { packUp: 0.55, cardIn: 1.15, flapOn: 0.85, stamp: 1.4, done: 2.05 };
 
-function PackStage({ firstName, onReseal }: { firstName: string; onReseal: () => void }) {
+type Phase = "sealed" | "opened" | "sealing";
+
+export function HoloGiftPack({ firstName }: { firstName: string }) {
   const reduceMotion = useReducedMotion();
-  const [opened, setOpened] = useState(false);
+  const [phase, setPhase] = useState<Phase>("sealed");
+  /** Packed up again at least once: shows the gold seal sticker on the strip. */
+  const [resealed, setResealed] = useState(false);
+  const opened = phase === "opened";
+  const sealing = phase === "sealing";
+  const sealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (sealTimer.current) clearTimeout(sealTimer.current);
+  }, []);
   const [pointer, setPointer] = useState<Pointer>({ x: 0.5, y: 0.5 });
   const [copied, setCopied] = useState(false);
   const progress = useMotionValue(0);
@@ -112,9 +122,17 @@ function PackStage({ firstName, onReseal }: { firstName: string; onReseal: () =>
   const flapLift = useTransform(progress, [0, 1], [0, -8]);
 
   function open() {
-    if (opened) return;
+    if (phase !== "sealed") return;
     animate(progress, 1, { duration: reduceMotion ? 0 : 0.15 });
-    setOpened(true);
+    setPhase("opened");
+  }
+
+  function reseal() {
+    if (phase !== "opened") return;
+    progress.set(0);
+    setResealed(true);
+    setPhase("sealing");
+    sealTimer.current = setTimeout(() => setPhase("sealed"), reduceMotion ? 0 : SEAL.done * 1000);
   }
 
   function copyCode() {
@@ -142,24 +160,48 @@ function PackStage({ firstName, onReseal }: { firstName: string; onReseal: () =>
         onPointerLeave={() => setPointer({ x: 0.5, y: 0.5 })}
       >
         <div className="transition-transform duration-150 ease-out" style={{ transform: tilt, transformStyle: "preserve-3d" }}>
-          <div className="relative h-80 w-56">
+          <motion.div
+            className="relative h-80 w-56"
+            animate={sealing && !reduceMotion ? { scale: [1, 1, 0.95, 1.03, 1] } : { scale: 1 }}
+            transition={sealing ? { duration: SEAL.done, times: [0, 0.66, 0.74, 0.86, 1] } : { duration: 0 }}
+          >
             {/* The gift card, inside the pack until it's torn open. */}
             <motion.div
               className="absolute inset-x-[6%] top-[5%] bottom-[5%] z-0"
               initial={false}
-              animate={opened ? { y: ["0%", "-62%", "0%"], scale: [1, 1, 1.04] } : { y: "0%", scale: 1 }}
-              transition={{ duration: dur(1.25), times: [0, 0.42, 1], ease: [0.2, 0, 0, 1] }}
+              animate={
+                opened
+                  ? { y: ["0%", "-62%", "0%"], scale: [1, 1, 1.04] }
+                  : sealing
+                    ? { y: ["0%", "-62%", "-62%", "0%"], scale: [1.04, 1, 1, 1] }
+                    : { y: "0%", scale: 1 }
+              }
+              transition={
+                sealing
+                  ? { duration: dur(SEAL.cardIn + 0.1), times: [0, 0.3, 0.5, 1], ease: [0.4, 0, 0.2, 1] }
+                  : { duration: dur(1.25), times: [0, 0.42, 1], ease: [0.2, 0, 0, 1] }
+              }
             >
               <GiftCard pointer={pointer} firstName={firstName} />
             </motion.div>
 
             {/* Pack body: drops away once the card is out. */}
             <motion.div
-              className={cn("absolute inset-x-0 top-[16%] bottom-0 z-10 overflow-hidden rounded-b-md shadow-card-hover", PACK_BG)}
+              // Once dropped away it's invisible but still there: no pointer events, or it covers
+              // the buttons below (why "Pack it up again" didn't respond).
+              className={cn(
+                "absolute inset-x-0 top-[16%] bottom-0 z-10 overflow-hidden rounded-b-md shadow-card-hover",
+                PACK_BG,
+                opened && "pointer-events-none",
+              )}
               style={{ clipPath: crimp("bottom") }}
               initial={false}
               animate={opened ? { y: 340, rotate: 10, opacity: 0 } : { y: 0, rotate: 0, opacity: 1 }}
-              transition={{ delay: dur(0.5), duration: dur(0.6), ease: [0.5, 0, 0.75, 0] }}
+              transition={
+                sealing
+                  ? { duration: dur(SEAL.packUp), ease: [0.2, 0.8, 0.3, 1] }
+                  : { delay: dur(0.5), duration: dur(0.6), ease: [0.5, 0, 0.75, 0] }
+              }
             >
               <Holo pointer={pointer} />
               <div className="relative flex h-full flex-col items-center justify-between px-3 pt-4 pb-6 text-center text-white">
@@ -177,11 +219,15 @@ function PackStage({ firstName, onReseal }: { firstName: string; onReseal: () =>
               className="absolute inset-x-0 top-0 z-20 h-[16%]"
               initial={false}
               animate={opened ? { x: 90, y: -150, rotate: 35, opacity: 0 } : { x: 0, y: 0, rotate: 0, opacity: 1 }}
-              transition={{ duration: dur(0.55), ease: [0.2, 0, 0, 1] }}
+              transition={
+                sealing
+                  ? { delay: dur(SEAL.flapOn), duration: dur(0.5), ease: [0.34, 1.56, 0.64, 1] }
+                  : { duration: dur(0.55), ease: [0.2, 0, 0, 1] }
+              }
             >
               <motion.div
                 role="button"
-                tabIndex={opened ? -1 : 0}
+                tabIndex={phase === "sealed" ? 0 : -1}
                 aria-label="Tear open the gift card pack"
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
@@ -190,13 +236,13 @@ function PackStage({ firstName, onReseal }: { firstName: string; onReseal: () =>
                   }
                 }}
                 onPointerDown={(event) => {
-                  if (opened) return;
+                  if (phase !== "sealed") return;
                   event.currentTarget.setPointerCapture(event.pointerId);
                   tearing.current = event.currentTarget.getBoundingClientRect();
                 }}
                 onPointerMove={(event) => {
                   const rect = tearing.current;
-                  if (!rect || opened) return;
+                  if (!rect || phase !== "sealed") return;
                   progress.set(Math.min(1, Math.max(progress.get(), (event.clientX - rect.left) / rect.width)));
                   if (progress.get() >= 0.98) {
                     tearing.current = null;
@@ -217,17 +263,30 @@ function PackStage({ firstName, onReseal }: { firstName: string; onReseal: () =>
               >
                 <Holo pointer={pointer} />
                 <span className="relative flex h-full items-center justify-center gap-1.5 pt-1 font-body text-label-sm text-white/90">
-                  Drag across to tear
+                  <span className="pointer-coarse:hidden">Drag across to tear</span>
+                  <span className="hidden pointer-coarse:inline">Swipe across to tear</span>
                   <span aria-hidden="true" className="motion-safe:animate-[tear-hint_1.4s_ease-in-out_infinite]">
                     →
                   </span>
                 </span>
                 <span aria-hidden="true" className="absolute inset-x-2 bottom-0.5 border-b-2 border-dashed border-white/50" />
+                {/* Gold seal, stamped on when the pack is packed up again; tears off with the flap. */}
+                {resealed && (
+                  <motion.span
+                    aria-hidden="true"
+                    initial={reduceMotion ? false : { scale: 2.4, opacity: 0, rotate: -40 }}
+                    animate={{ scale: 1, opacity: 1, rotate: -12 }}
+                    transition={{ delay: dur(SEAL.stamp), type: "spring", stiffness: 520, damping: 16 }}
+                    className="absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border-2 border-amber-200 bg-linear-to-br from-amber-300 via-amber-400 to-amber-600 font-headline text-label-sm text-amber-950 shadow-[0_2px_6px_rgb(0_0_0/0.35)]"
+                  >
+                    ★
+                  </motion.span>
+                )}
               </motion.div>
             </motion.div>
 
             {/* The rip, drawn as far as the tear has gone. */}
-            {!opened && (
+            {phase === "sealed" && (
               <svg
                 aria-hidden="true"
                 viewBox="0 0 100 10"
@@ -239,7 +298,8 @@ function PackStage({ firstName, onReseal }: { firstName: string; onReseal: () =>
             )}
 
             {opened && !reduceMotion && <Confetti />}
-          </div>
+            {sealing && !reduceMotion && <SealShine />}
+          </motion.div>
         </div>
       </div>
 
@@ -255,13 +315,15 @@ function PackStage({ firstName, onReseal }: { firstName: string; onReseal: () =>
           </button>
           <button
             type="button"
-            onClick={onReseal}
+            onClick={reseal}
             className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 font-body text-label-lg text-light-on-surface-variant hover:text-light-primary"
           >
             <RotateCcw className="size-4" aria-hidden="true" />
             Pack it up again
           </button>
         </div>
+      ) : sealing ? (
+        <p className="h-9 font-body text-label-lg text-light-on-surface-variant">Sealing it up…</p>
       ) : (
         <button
           type="button"
@@ -274,7 +336,9 @@ function PackStage({ firstName, onReseal }: { firstName: string; onReseal: () =>
       <p className="text-center font-body text-label-sm text-light-on-surface-variant" aria-live="polite">
         {opened
           ? `Example welcome card: ${WELCOME_PERCENT}% off a first order. Codes can't be used at checkout yet.`
-          : "A welcome gift is waiting for you."}
+          : resealed
+            ? "Sealed again. Swipe or drag across the top to open it."
+            : "A welcome gift is waiting for you."}
       </p>
     </div>
   );
@@ -331,5 +395,25 @@ function Confetti() {
         />
       ))}
     </span>
+  );
+}
+
+/** Shine sweeping across the pack as it seals, timed to the stamp. */
+function SealShine() {
+  return (
+    <motion.span
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 z-30 overflow-hidden rounded-md"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: [0, 1, 1, 0] }}
+      transition={{ delay: SEAL.stamp - 0.25, duration: 0.8, times: [0, 0.15, 0.8, 1] }}
+    >
+      <motion.span
+        className="absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-linear-to-r from-transparent via-white/70 to-transparent"
+        initial={{ x: "0%" }}
+        animate={{ x: "320%" }}
+        transition={{ delay: SEAL.stamp - 0.25, duration: 0.75, ease: [0.4, 0, 0.2, 1] }}
+      />
+    </motion.span>
   );
 }

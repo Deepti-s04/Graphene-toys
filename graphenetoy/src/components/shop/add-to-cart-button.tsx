@@ -39,7 +39,7 @@ export function AddToCartButton({ product, openBag = false }: { product: Product
     return (
       <Link
         href={`/shop/${product.slug}`}
-        className={cn(base, "group/cart border border-primary text-primary hover:bg-primary/10 active:scale-95")}
+        className={cn(base, "xmas-cta group/cart bg-primary text-on-primary shadow-sm hover:-translate-y-0.5 hover:bg-primary/90 hover:shadow-md active:translate-y-0 active:scale-95")}
       >
         <ShoppingCart className="size-4 transition-transform duration-200 group-hover/cart:-rotate-12" aria-hidden="true" />
         Choose options
@@ -104,7 +104,7 @@ export function AddToCartButton({ product, openBag = false }: { product: Product
       }
       className={cn(
         base,
-        "group/cart bg-primary text-on-primary shadow-sm hover:-translate-y-0.5 hover:bg-primary/90 hover:shadow-md active:translate-y-0 active:scale-95",
+        "xmas-cta group/cart bg-primary text-on-primary shadow-sm hover:-translate-y-0.5 hover:bg-primary/90 hover:shadow-md active:translate-y-0 active:scale-95",
       )}
     >
       <ShoppingCart

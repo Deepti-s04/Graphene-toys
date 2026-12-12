@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { GiftsExperience } from "@/components/storefront/gifts-experience";
 import { ActionToast, BagDrawer } from "@/components/storefront/bag-drawer";
 import { SiteFooter } from "@/components/storefront/site-footer";
-import { AnnouncementBar, SiteHeader } from "@/components/storefront/site-header";
+import { SiteHeader } from "@/components/storefront/site-header";
 import { StorefrontProvider } from "@/components/storefront/storefront-provider";
 
 // /gifts: return gifts and bulk orders with tiered discounts and offers (preview prices,
@@ -18,7 +18,6 @@ export default function GiftsPage() {
   return (
     <StorefrontProvider>
       <div className="flex min-h-screen flex-col bg-light-surface text-light-on-surface font-body">
-        <AnnouncementBar />
         <SiteHeader current="gifts" />
         <main id="top" className="flex-1">
           <GiftsExperience />

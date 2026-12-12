@@ -69,7 +69,7 @@ export function ShopPagination({
               {item === page ? (
                 <span
                   aria-current="page"
-                  className="inline-flex size-10 items-center justify-center rounded-full bg-primary type-label-lg text-on-primary shadow-sm tabular-nums"
+                  className="xmas-cta inline-flex size-10 items-center justify-center rounded-full bg-primary type-label-lg text-on-primary shadow-sm tabular-nums"
                 >
                   {item}
                 </span>

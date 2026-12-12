@@ -105,7 +105,7 @@ export function ShopFilters(props: FilterData & { total: number }) {
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-primary type-label-lg text-on-primary motion-state-change hover:bg-primary/90 active:scale-[0.98]"
+                className="xmas-cta inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary type-label-lg text-on-primary motion-state-change hover:bg-primary/90 active:scale-[0.98]"
               >
                 {pending && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}
                 Show {props.total} {props.total === 1 ? "toy" : "toys"}

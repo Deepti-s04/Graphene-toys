@@ -861,3 +861,92 @@ Template:
   - Weights and window are constants in `bestsellers.ts`; tune with the owner.
 - **Why:** Project owner request: bestsellers by most sold, ratings and reviews together.
 - **2026-12-11, layout (owner mock-up):** Curated toys header: title left, a "Shop for a kid" pill (kids' initials + "+", menu of names with age band, "Add a kid profile" → `/account`) top right; age chips in one row underneath. One kid: "Shop for <name>".
+- **2026-12-11, Curated toys badge and hover (owner request):** the section's photo badge is replaced by the mock-up's gift icon in a gold rounded square. Inside `#featured-toys` nothing turns green on hover: gradient buttons deepen instead of sliding to green, other button hovers are deep red `#8e0909`, heart hover is red.
+
+### ADR-034 — Gradient shopping buttons site-wide; "Buy on Amazon" on every product
+- **Date:** 2026-12-12 · **Status:** Accepted · Extends ADR-031
+- **Decision:**
+  - **Buttons:** the Curated toys red-to-green gradient is now a shared class, `.xmas-cta` (`christmas.css`, active
+    under `.theme-christmas-colors`; does nothing when the colours are off). Hovering deepens the colour. Disabled buttons keep their grey.
+    Used on `/shop` cards (Add to cart, and Choose options, which is now filled), the filters' "Show N toys", the
+    current pagination page, "See all toys", product-page Add to cart, hero Shop now, the mega-menu CTAs, "Meet
+    all toys", Gifts CTA, bag-drawer checkout, and the bestsellers chart.
+  - **Buy on Amazon** (`src/components/shop/buy-on-amazon.tsx`): on `/shop` and `/new-arrivals` cards, the product page buy
+    box, landing Curated toys cards and the `/bestsellers` chart. Products have no stored Amazon listing, so it
+    opens an Amazon India search for the toy's name in a new tab (`amazonUrl()`). Swap in a per-product URL
+    field (migration + admin form) once the owner has listing links.
+  - **`/bestsellers` chart:** each card now has Add to cart (same `addToBag` as the landing page) and Buy on
+    Amazon; the name is a stretched link so the whole card still opens the toy. "Shop every toy" is a button.
+    The falling-cards scene is unchanged.
+- **Why:** Project owner request.
+- **2026-12-12, later (owner request):** Buy on Amazon is white (grey border, dark text) so it reads on every card.
+  Header mega menus (Shop all, Ages, Categories, Bestsellers, Gifts) are now only as tall as their content, with a
+  rounded shadow edge; the page below is dimmed and blurred (overlay portalled to `<body>`, since the header's
+  backdrop blur would block it). Moving the pointer off the panel onto that overlay rolls the menu up.
+  Supersedes ADR-021's "panel covers the page / closes on empty panel space".
+
+### ADR-035 — Bulk checkout; mixed gift orders; Ages/Categories go to landing sections
+- **Date:** 2026-12-12 · **Status:** Accepted · Supersedes ADR-022's "display only" pricing
+- **Bulk checkout (owner request):** checkout now charges the ADR-022 tiers. The tier comes from the **total number
+  of toys in the order, any mix** (10+ 10%, 25+ 15%, 50+ 20%, 100+ 25%). `priceOrder` (server and browser share it)
+  prices every line at the tier's bulk unit price (`bulkUnitPaise`, rounded down to the rupee) and returns
+  `discountPaise`, `merchandisePaise`, `units`, `bulkTier`; any tier ships free; COD limit and free-shipping
+  threshold use the discounted amount. `placeOrder` stores it in `Order.discountPaise` (column already existed, no
+  migration); order items keep the regular unit price. Shown on checkout ("Bulk discount · <tier>", plus "Add N more
+  toys for X% off" when within 5), success page, admin order page and the order-confirmed email.
+  - `MAX_LINE_QTY` 10 → 500 (bag, product page, checkout schema); stock is still the real cap. Bag storage cap follows it.
+  - Other tier perks (tags, wrapping, priority dispatch) are fulfilled by hand; not tracked on the order yet.
+  - Applies to every order with 10+ toys, not only ones started on `/gifts`. Tiers still need the owner's final numbers.
+- **`/gifts` builder:** pick any number of toys, each with its own quantity (type or step); occasion chips and the
+  ladder spread a total across the picked toys. Summary lists the mix, tier, discount, shipping and total from
+  `priceOrder`. "Bulk checkout" adds the mix to the bag and opens `/checkout`; "Add all to bag" opens the bag. Every
+  toy has Buy on Amazon. `addToBag(id, { quantity, openBag, silent })` now takes a quantity and returns whether it added.
+- **Bestsellers falling cards:** each card has Add to cart (icon) and an Amazon button; name is a stretched link.
+- **Navbar:** Ages → `/#featured-toys` (age chips), Categories → `/#toy-categories` ("Explore by toy type",
+  re-added to the landing page after Curated toys). Shop all on `/shop` is underlined with no hover menu, like
+  Bestsellers and Gifts. On the landing page, while Curated toys / toy types is on screen (IntersectionObserver,
+  middle 30% of the viewport), Ages / Categories are underlined and open no hover menu.
+- **Why:** Project owner request.
+
+### ADR-036 — Christmas on every page; free-shipping bar removed
+- **Date:** 2026-12-12 · **Status:** Accepted · Extends ADR-031
+- **Decision (owner request):**
+  - Every page with the site header except the landing page (shop, product, new arrivals, bestsellers, gifts,
+    account, checkout, success) gets, from `SiteHeader` itself (`!transparent`): a short red band under the navbar
+    (`ChristmasPageBand`: the hero sky's gradient, `.xmas-band`, 96px / 128px md+, twinkling gold and white dots,
+    green paper-cut pines at both ends, snowy ground fading into the page, "Merry Christmas ✦ Happy gifting"),
+    the same snowfall as the landing page, and the corner tree + gift cart (md+). Decorative, `aria-hidden`,
+    no pointer events; reduced motion hides snow and stops the rest.
+  - Switch: `CHRISTMAS_PAGES` in `src/components/storefront/christmas/christmas-decor.tsx`.
+  - `AnnouncementBar` (free shipping line) removed from every page, and its `data-xmas-bar` style. Free shipping
+    is still shown at checkout.
+- **Why:** Project owner request.
+- **2026-12-12, later (owner request):** on those pages the navbar is see-through over the band, like the landing
+  page (white text/icons at the top, `data-xmas-sky` + `data-sky-clear`; frosted glass and dark text once scrolled).
+  The band starts at the very top (pulled up by `--site-header-h`), is header height + 56px (80px md+), has no
+  text, and its green pines rise up behind the navbar at both ends.
+- **2026-12-12, trees lower (owner request):** pines were covering the navbar. Now at most 84/160 of the band
+  (they stop below the navbar's content), and the band is header height + 88px (120px md+).
+- **2026-12-12, sleigh timing (owner request, ADR-031 hero):** Santa's sleigh stays hidden until the hero
+  headline's three words finish rolling (the last reel sets `data-words-rolled` on the hero section), then glides in
+  over 5.5s (was 2.6s) and floats on a 7s cycle (was 4.5s). Reduced motion: shown in place.
+- **2026-12-12, bestsellers cards (owner request, ADR-034):** the `/bestsellers` chart now uses the landing page's
+  Curated toys card (`ProductCard`, exported from `featured-toys.tsx`: favourites heart, rating, Add, Buy on Amazon),
+  with the rank medal on its corner. The chart no longer shows "· N sold". The falling cards get the same heart.
+- **2026-12-12, phones (owner request, ADR-036):** the band's pines are two SVGs pinned to the left and right
+  edges (`meet`), so phones show them; the single cropped (`slice`) SVG had cut them off.
+- **2026-12-12, `/bestsellers` on phones (owner request, ADR-021/033):** below `lg` (1024px) the falling-cards
+  scene is not mounted (and "Drop them again" is hidden); the header menu's podium (`BestsellerPodium`: steps rise,
+  toys pop up 3rd → 2nd → 1st, crown and confetti) shows instead. Laptops unchanged. The chart below is the same.
+
+### ADR-037 — Welcome gift pack: reseal animation, reopen by swipe or drag
+- **Date:** 2026-12-12 · **Status:** Accepted · Extends ADR-024
+- **Fix:** "Pack it up again" did nothing because the dropped-away (invisible) pack body still covered the buttons;
+  it no longer takes pointer events once opened.
+- **Reseal (owner request):** plays the opening backwards (pack rises back, card lifts and slides in, flap springs
+  back on), then a shine sweeps across, the pack squishes and a gold ★ seal stamps onto the strip (~2s). The pack
+  can then be torn open again by swiping (touch) or dragging (mouse); the strip says "Swipe" on touch screens
+  (`pointer-coarse`). The seal tears off with the flap. Reduced motion: instant.
+- **Why:** Project owner request.
+- **2026-12-12, bigger pines on phones (owner request, ADR-036):** below `md` each side shows only its four outermost
+  pines in a narrower viewBox (240 wide instead of 360), so they draw about 1.5× bigger. Tablets/laptops unchanged.

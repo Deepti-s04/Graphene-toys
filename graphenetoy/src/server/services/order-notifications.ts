@@ -74,6 +74,7 @@ export async function sendOrderConfirmedEmail(orderId: string): Promise<NotifyRe
         lineTotalPaise: item.lineTotalPaise,
       })),
       subtotalPaise: order.subtotalPaise,
+      discountPaise: order.discountPaise,
       shippingPaise: order.shippingPaise,
       codFeePaise: order.codFeePaise,
       totalPaise: order.totalPaise,

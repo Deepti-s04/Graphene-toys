@@ -1,15 +1,24 @@
-// Christmas test theme for the landing page only (ADR-031). Decorations are purely visual
+// Christmas test theme (ADR-031). Landing page: ChristmasDecor. Every other page with the
+// site header: ChristmasPageBand + ChristmasPageDecor (ADR-036), switched by CHRISTMAS_PAGES. Decorations are purely visual
 // (aria-hidden, no pointer events) and deterministic, so they render on the server with no
 // hydration mismatch. Styles: src/app/christmas.css. Turn off with CHRISTMAS_THEME in
 // src/app/(store)/page.tsx; delete this folder and christmas.css to remove it for good.
 
+/** Snow, corner tree and the short red band on pages other than the landing page (ADR-036). */
+export const CHRISTMAS_PAGES = true;
+
 // The string of lights keeps its multicolour bulbs (owner request).
 const BULB_COLORS = ["#E11D2E", "#F5B700", "#16A34A", "#2563EB", "#F472B6"];
 
-// Cheap deterministic "random" so server and browser agree.
+// Cheap deterministic "random" so server and browser agree. Integer-only hash (Math.imul,
+// unsigned shifts): identical in every JS engine, unlike Math.sin, whose last bits can differ
+// between Node and the browser (that caused hydration mismatches). Rounded to 4 decimals so the
+// numbers React writes into the HTML match too.
 function rand(seed: number) {
-  const x = Math.sin(seed * 9301 + 49297) * 233280;
-  return x - Math.floor(x);
+  let h = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  h ^= h >>> 16;
+  return Math.round(((h >>> 0) / 4294967296) * 10000) / 10000;
 }
 
 /** A string of twinkling lights hanging across the top of the window. */
@@ -148,7 +157,7 @@ function Snow() {
               fontSize: size + 6,
               animationDuration: `${(9 + rand(i + 200) * 10).toFixed(1)}s, ${(2.5 + rand(i + 300) * 3).toFixed(1)}s`,
               animationDelay: `-${(rand(i + 400) * 18).toFixed(1)}s, 0s`,
-              opacity: 0.55 + rand(i + 500) * 0.4,
+              opacity: (0.55 + rand(i + 500) * 0.4).toFixed(2),
             }}
           >
             {i % 4 === 0 ? "❅" : null}
@@ -170,5 +179,109 @@ export function ChristmasDecor() {
         <Tree className="h-16 w-auto" />
       </div>
     </>
+  );
+}
+
+/** Snow and the corner tree + gift cart, for pages other than the landing page. */
+export function ChristmasPageDecor() {
+  return (
+    <>
+      <Snow />
+      <div className="xmas-corner" aria-hidden="true">
+        <Tree className="h-20 w-auto" />
+        <GiftCart className="h-10 w-auto" />
+      </div>
+    </>
+  );
+}
+
+/** One paper-cut pine: three green tiers and a snowy tip. */
+function Pine({ x, h, shade }: { x: number; h: number; shade: number }) {
+  const greens = [
+    ["#4FAE72", "#2E8B57", "#1E6B38"],
+    ["#3FA266", "#2A7F4F", "#185A2F"],
+  ][shade];
+  const w = h * 0.62;
+  const base = 140;
+  const top = base - h;
+  return (
+    <g>
+      <rect x={x - h * 0.05} y={base - h * 0.14} width={h * 0.1} height={h * 0.14} fill="#5B3418" />
+      <path d={`M${x} ${top} L${x + w * 0.32} ${top + h * 0.36} H${x - w * 0.32} Z`} fill={greens[0]} />
+      <path d={`M${x} ${top + h * 0.18} L${x + w * 0.42} ${top + h * 0.62} H${x - w * 0.42} Z`} fill={greens[1]} />
+      <path d={`M${x} ${top + h * 0.38} L${x + w * 0.5} ${top + h * 0.88} H${x - w * 0.5} Z`} fill={greens[2]} />
+      <path d={`M${x} ${top} L${x + w * 0.1} ${top + h * 0.11} H${x - w * 0.1} Z`} fill="#FFFFFF" opacity="0.9" />
+    </g>
+  );
+}
+
+/**
+ * A short version of the landing hero's red sky (same gradient) for every other page. It starts
+ * at the very top, under the see-through navbar (pulled up by the header's height,
+ * --site-header-h), with gold and white twinkles, short green pines at both ends (below the
+ * navbar's content), and a snowy ground that fades into the page.
+ */
+export function ChristmasPageBand() {
+  // Pines clustered at both ends so the middle stays calm. viewBox is 1200 × 160.
+  // Short enough to stay below the navbar's content (owner request).
+  const pines = [
+    { x: 34, h: 62, shade: 0 },
+    { x: 92, h: 82, shade: 1 },
+    { x: 152, h: 54, shade: 0 },
+    { x: 210, h: 70, shade: 1 },
+    { x: 266, h: 46, shade: 0 },
+    { x: 320, h: 36, shade: 1 },
+    { x: 880, h: 34, shade: 1 },
+    { x: 936, h: 48, shade: 0 },
+    { x: 992, h: 72, shade: 1 },
+    { x: 1050, h: 56, shade: 0 },
+    { x: 1108, h: 84, shade: 1 },
+    { x: 1166, h: 60, shade: 0 },
+  ];
+  return (
+    <div
+      aria-hidden="true"
+      className="xmas-band pointer-events-none relative -mt-[var(--site-header-h,72px)] h-[calc(var(--site-header-h,72px)+5.5rem)] overflow-hidden md:h-[calc(var(--site-header-h,72px)+7.5rem)]"
+    >
+      {/* Twinkles across the whole sky. */}
+      <svg viewBox="0 0 1200 160" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 size-full">
+        {Array.from({ length: 30 }, (_, i) => (
+          <circle
+            key={i}
+            className="xmas-ornament"
+            cx={(rand(i + 700) * 1200).toFixed(1)}
+            cy={(6 + rand(i + 800) * 90).toFixed(1)}
+            r={(0.8 + rand(i + 900) * 1.6).toFixed(2)}
+            fill={i % 3 === 0 ? "#E3B35B" : "#FFFFFF"}
+            opacity={(0.5 + rand(i + 1000) * 0.5).toFixed(2)}
+            style={{ animationDelay: `${(rand(i + 1100) * 2).toFixed(2)}s` }}
+          />
+        ))}
+      </svg>
+      {/* Pines, pinned to each edge so phones show them too (a single cropped SVG lost them).
+          Phones: only the four outermost pines per side, drawn bigger (narrower viewBox). */}
+      {[
+        { view: "0 0 240 160", side: "left-0", align: "xMinYMax", screen: "md:hidden", keep: (x: number) => x < 240 },
+        { view: "960 0 240 160", side: "right-0", align: "xMaxYMax", screen: "md:hidden", keep: (x: number) => x > 960 },
+        { view: "0 0 360 160", side: "left-0", align: "xMinYMax", screen: "max-md:hidden", keep: (x: number) => x < 600 },
+        { view: "840 0 360 160", side: "right-0", align: "xMaxYMax", screen: "max-md:hidden", keep: (x: number) => x >= 600 },
+      ].map(({ view, side, align, screen, keep }) => (
+        <svg
+          key={view}
+          viewBox={view}
+          preserveAspectRatio={`${align} meet`}
+          className={`absolute bottom-0 h-full w-[48%] md:w-auto ${side} ${screen}`}
+        >
+          {pines.filter((pine) => keep(pine.x)).map((pine) => (
+            <Pine key={pine.x} {...pine} />
+          ))}
+        </svg>
+      ))}
+      {/* Snowy ground, then the page colour. */}
+      <svg viewBox="0 0 1200 160" preserveAspectRatio="none" className="absolute inset-0 size-full">
+        <path d="M0 138 Q150 124 300 136 T600 134 T900 138 T1200 130 V160 H0 Z" fill="#FFFFFF" />
+        <path d="M0 148 Q200 140 400 148 T800 146 T1200 144 V160 H0 Z" fill="var(--ds-surface)" />
+      </svg>
+    </div>
   );
 }

@@ -226,6 +226,7 @@ export async function placeOrder(customer: Customer, input: PlaceOrderInput): Pr
           userId: customer.id,
           paymentMethod: method,
           subtotalPaise: totals.subtotalPaise,
+          discountPaise: totals.discountPaise,
           shippingPaise: totals.shippingPaise,
           codFeePaise: totals.codFeePaise,
           taxPaise: totals.taxPaise,
