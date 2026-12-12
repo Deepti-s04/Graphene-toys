@@ -13,7 +13,7 @@ import { ageLabel } from "@/components/shop/shop-options";
 import { StarRating } from "@/components/storefront/star-rating";
 import { ActionToast, BagDrawer } from "@/components/storefront/bag-drawer";
 import { SiteFooter } from "@/components/storefront/site-footer";
-import { AnnouncementBar, SiteHeader } from "@/components/storefront/site-header";
+import { SiteHeader } from "@/components/storefront/site-header";
 import { StorefrontProvider } from "@/components/storefront/storefront-provider";
 import { AppError } from "@/server/api/errors";
 import { getProductBySlug, getProductMeta, listProducts } from "@/modules/catalog/service";
@@ -51,7 +51,6 @@ export default function ShopProductPage({ params }: PageProps<"/shop/[slug]">) {
   return (
     <StorefrontProvider>
       <div className="flex min-h-screen flex-col bg-surface text-on-surface">
-        <AnnouncementBar />
         <SiteHeader current="shop" />
         <main className="mx-auto w-full max-w-6xl flex-1 px-page-margin-mobile pt-gutter-lg pb-section md:px-page-margin">
           <Suspense fallback={<ProductSkeleton />}>

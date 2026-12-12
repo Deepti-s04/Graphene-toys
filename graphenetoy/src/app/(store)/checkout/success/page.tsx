@@ -178,6 +178,7 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/checko
         </ul>
         <dl className="flex flex-col gap-1.5 border-t border-outline-variant pt-gutter-sm type-body-md">
           <Row label="Items" value={formatInr(order.subtotalPaise)} />
+          {order.discountPaise > 0 && <Row label="Bulk discount" value={`− ${formatInr(order.discountPaise)}`} />}
           <Row label="Shipping" value={order.shippingPaise === 0 ? "Free" : formatInr(order.shippingPaise)} />
           {order.codFeePaise > 0 && <Row label="Cash on Delivery fee" value={formatInr(order.codFeePaise)} />}
           <div className="flex items-baseline justify-between pt-1">

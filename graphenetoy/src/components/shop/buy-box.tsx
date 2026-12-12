@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Check, Gift, Minus, Plus, ShieldCheck, ShoppingBag, ShoppingCart, Truck, Zap } from "lucide-react";
 
+import { BuyOnAmazon } from "@/components/shop/buy-on-amazon";
 import { useStorefront } from "@/components/storefront/storefront-provider";
 import { formatInr } from "@/lib/money";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -191,7 +192,7 @@ export function BuyBox({
             disabled={room === 0}
             className={cn(
               "group inline-flex h-12 min-w-0 items-center justify-center gap-2 rounded-full px-5 type-label-lg text-on-primary shadow-md motion-state-change enabled:hover:-translate-y-0.5 enabled:hover:shadow-lg enabled:active:translate-y-0 enabled:active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-surface-container disabled:text-on-surface-variant disabled:shadow-none",
-              added ? "bg-emerald-600" : "bg-primary enabled:hover:bg-primary/90",
+              added ? "bg-emerald-600" : "xmas-cta bg-primary enabled:hover:bg-primary/90",
             )}
           >
             {added ? (
@@ -221,6 +222,8 @@ export function BuyBox({
             {buying ? "Opening…" : "Buy now"}
           </button>
         </div>
+
+        <BuyOnAmazon name={product.name} size="lg" />
 
         {inBag > 0 && (
           <p className="flex animate-pop-in items-center gap-1.5 type-label-sm text-on-surface-variant">

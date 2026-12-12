@@ -33,7 +33,7 @@ export function Hero({ backdrop }: { backdrop?: ReactNode } = {}) {
         <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
           <a
             href="#featured-toys"
-            className="group inline-flex items-center justify-center gap-2 rounded-full bg-light-primary px-6 py-3 font-body text-label-lg font-bold text-light-on-primary shadow-md transition-[background-color,translate,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:bg-light-primary-container hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 active:translate-y-0 active:scale-95"
+            className="xmas-cta group inline-flex items-center justify-center gap-2 rounded-full bg-light-primary px-6 py-3 font-body text-label-lg font-bold text-light-on-primary shadow-md transition-[background-color,translate,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:bg-light-primary-container hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 active:translate-y-0 active:scale-95"
           >
             Shop now
             <ChevronRight className="size-4 transition-transform duration-200 ease-out group-hover:translate-x-0.5" aria-hidden="true" />

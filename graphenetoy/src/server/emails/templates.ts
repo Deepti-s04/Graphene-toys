@@ -77,6 +77,8 @@ export type OrderEmailData = {
   name: string | null | undefined;
   items: { name: string; variant: string | null; quantity: number; lineTotalPaise: number }[];
   subtotalPaise: number;
+  /** Bulk discount (ADR-035); 0 when none. */
+  discountPaise: number;
   shippingPaise: number;
   codFeePaise: number;
   totalPaise: number;
@@ -119,6 +121,7 @@ export function orderConfirmedTemplate(order: OrderEmailData): RenderedEmail {
 
   const totals = [
     totalRow("Items", formatInr(order.subtotalPaise)),
+    order.discountPaise > 0 ? totalRow("Bulk discount", `− ${formatInr(order.discountPaise)}`) : "",
     totalRow("Shipping", order.shippingPaise === 0 ? "Free" : formatInr(order.shippingPaise)),
     order.codFeePaise > 0 ? totalRow("Cash on Delivery fee", formatInr(order.codFeePaise)) : "",
     totalRow("Total", formatInr(order.totalPaise), true),
@@ -154,6 +157,7 @@ export function orderConfirmedTemplate(order: OrderEmailData): RenderedEmail {
       ),
       "",
       `Items: ${formatInr(order.subtotalPaise)}`,
+      ...(order.discountPaise > 0 ? [`Bulk discount: − ${formatInr(order.discountPaise)}`] : []),
       `Shipping: ${order.shippingPaise === 0 ? "Free" : formatInr(order.shippingPaise)}`,
       ...(order.codFeePaise > 0 ? [`Cash on Delivery fee: ${formatInr(order.codFeePaise)}`] : []),
       `Total: ${formatInr(order.totalPaise)}`,

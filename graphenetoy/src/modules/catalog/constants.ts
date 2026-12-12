@@ -16,5 +16,6 @@ export const AGE_GROUP_KEYS = Object.keys(AGE_GROUPS) as AgeGroup[];
 
 export const PRODUCT_SORTS = ["relevance", "newest", "price_asc", "price_desc", "name_asc"] as const;
 
-/** Most units of one variant a shopper can put in the bag. */
-export const MAX_LINE_QTY = 10;
+/** Most units of one variant a shopper can put in the bag. Was 10; raised for bulk and
+ *  return-gift orders (ADR-035). Stock is still the real cap. */
+export const MAX_LINE_QTY = 500;

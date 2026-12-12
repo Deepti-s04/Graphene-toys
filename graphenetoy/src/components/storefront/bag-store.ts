@@ -1,5 +1,6 @@
 "use client";
 
+import { MAX_LINE_QTY } from "@/modules/catalog/constants";
 import type { SampleToy } from "@/modules/catalog/sample-toys";
 
 // Browser-only bag preview, kept in localStorage so it survives page navigation and
@@ -24,7 +25,7 @@ export type BagState = {
 };
 
 const STORAGE_KEY = "graphene:bag:v1";
-const MAX_QTY = 99;
+const MAX_QTY = MAX_LINE_QTY;
 const SERVER_STATE: BagState = { ready: false, qty: new Map(), items: new Map() };
 const EMPTY_STATE: BagState = { ready: true, qty: new Map(), items: new Map() };
 

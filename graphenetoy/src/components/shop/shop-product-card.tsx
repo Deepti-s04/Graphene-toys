@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import type { ProductCard } from "@/modules/catalog/types";
 
 import { AddToCartButton } from "./add-to-cart-button";
+import { BuyOnAmazon } from "./buy-on-amazon";
 import { ageLabel } from "./shop-options";
 
 // One product in the /shop grid, linking to /shop/[slug]. Server-rendered; hover and press
@@ -117,8 +118,9 @@ export function ShopProductCard({
         {product.variantCount > 1 && (
           <span className="type-label-sm text-on-surface-variant">{product.variantCount} options</span>
         )}
-        <div className="pt-gutter-sm">
+        <div className="flex flex-col gap-2 pt-gutter-sm">
           <AddToCartButton product={product} openBag={openBagOnAdd} />
+          <BuyOnAmazon name={product.name} />
         </div>
       </div>
     </article>
@@ -135,6 +137,7 @@ export function ShopProductCardSkeleton() {
         <div className="h-4 w-3/5 animate-pulse rounded-full bg-surface-container" />
         <div className="mt-2 h-5 w-20 animate-pulse rounded-full bg-surface-container" />
         <div className="mt-2 h-10 w-full animate-pulse rounded-full bg-surface-container" />
+        <div className="h-10 w-full animate-pulse rounded-full bg-surface-container" />
       </div>
     </div>
   );

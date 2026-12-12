@@ -63,7 +63,7 @@ type StorefrontContextValue = {
   resetFilters: () => void;
   pickSurpriseToy: () => void;
   /** Adds a landing-page toy (sample id = catalogue slug) as its real catalogue variant. */
-  addToBag: (id: string) => Promise<void>;
+  addToBag: (id: string, options?: { quantity?: number; openBag?: boolean; silent?: boolean }) => Promise<boolean>;
   /** Adds a catalogue item (keyed by variant id) that isn't one of the sample toys. */
   /** Adds `quantity` (default 1) of a catalogue item, keyed by variant id. */
   addItemToBag: (item: BagItem, options?: { openBag?: boolean; quantity?: number; silent?: boolean }) => void;
@@ -182,15 +182,27 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
 
   // Sample toys share their id with a catalogue product slug. Adding one puts the real
   // catalogue variant in the bag (live price, stock cap), so checkout can sell it.
-  async function addToBag(id: string) {
+  // `quantity` is capped by the item's maxQty (stock, MAX_LINE_QTY). Returns true when added.
+  async function addToBag(
+    id: string,
+    options: { quantity?: number; openBag?: boolean; silent?: boolean } = {},
+  ): Promise<boolean> {
     const result = await bagItemForProduct(id);
-    if (!result.ok) return showToast(result.message);
-    if (result.kind === "options") return router.push(result.href);
+    if (!result.ok) {
+      showToast(result.message);
+      return false;
+    }
+    if (result.kind === "options") {
+      router.push(result.href);
+      return false;
+    }
     if (result.kind === "sold_out") {
       const toy = toys.find((t) => t.id === id);
-      return showToast(`${toy?.name ?? "That toy"} is sold out right now`);
+      showToast(`${toy?.name ?? "That toy"} is sold out right now`);
+      return false;
     }
-    addItemToBag(result.item);
+    addItemToBag(result.item, options);
+    return true;
   }
 
   function addItemToBag(

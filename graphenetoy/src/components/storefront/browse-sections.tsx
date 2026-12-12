@@ -215,7 +215,7 @@ const CATEGORY_CARDS: {
 export function ToyCategories() {
   const { filterByCategory } = useStorefront();
   return (
-    <section id="toy-categories" className="mx-auto max-w-7xl px-gutter-md py-section-lg lg:px-page-margin">
+    <section id="toy-categories" className="mx-auto max-w-7xl scroll-mt-24 px-gutter-md py-section-lg lg:px-page-margin">
       <div className="mb-gutter-xl flex flex-col gap-1.5">
         <h2 className="font-headline text-headline-lg-mobile text-balance text-light-on-surface lg:text-headline-lg">
           Explore by toy type

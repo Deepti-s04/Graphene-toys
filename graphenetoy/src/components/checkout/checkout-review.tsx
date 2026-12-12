@@ -33,6 +33,7 @@ import type { BagVariantDto } from "@/modules/catalog/types";
 import type { AddressDto } from "@/modules/addresses/types";
 import { FREE_SHIPPING_THRESHOLD_PAISE as FREE_SHIPPING_PAISE, RESERVATION_MINUTES, type PaymentChoice } from "@/modules/checkout/constants";
 import { priceOrder } from "@/modules/checkout/pricing";
+import { nextTierAfter } from "@/modules/gifting/bulk";
 
 // /checkout: delivery address → payment method → items → place order (ADR-016).
 // The bag lives in the browser, but every price, stock level and total shown here comes
@@ -176,7 +177,9 @@ export function CheckoutReview({
   const totals = priceOrder(buyable.map((row) => ({ unitPricePaise: row.live.price.pricePaise, quantity: row.qty })), chosen);
   const subtotal = totals.subtotalPaise;
   const savings = mrpTotal - subtotal;
-  const toFreeShipping = Math.max(FREE_SHIPPING_PAISE - subtotal, 0);
+  // Bulk orders (10+ toys) ship free, so they need nothing more.
+  const toFreeShipping = totals.bulkTier ? 0 : Math.max(FREE_SHIPPING_PAISE - totals.merchandisePaise, 0);
+  const nextBulk = nextTierAfter(totals.units);
   const busy = phase !== "idle";
 
   // Why the button can't be pressed yet, if it can't.
@@ -400,16 +403,31 @@ export function CheckoutReview({
               <div className="h-2 overflow-hidden rounded-full bg-surface-container" aria-hidden="true">
                 <div
                   className="h-full rounded-full bg-tertiary transition-[width] duration-500 ease-standard"
-                  style={{ width: `${Math.min((subtotal / FREE_SHIPPING_PAISE) * 100, 100)}%` }}
+                  style={{ width: `${Math.min((totals.merchandisePaise / FREE_SHIPPING_PAISE) * 100, 100)}%` }}
                 />
               </div>
             </div>
+          )}
+
+          {buyable.length > 0 && nextBulk && nextBulk.minQty - totals.units <= 5 && (
+            <p className="flex items-center gap-2 rounded-md bg-secondary-container/60 px-gutter-sm py-2 type-label-lg text-on-secondary-container">
+              <span aria-hidden="true">{nextBulk.perkIcon}</span>
+              Add {nextBulk.minQty - totals.units} more {nextBulk.minQty - totals.units === 1 ? "toy" : "toys"} for{" "}
+              {nextBulk.percentOff}% off everything
+            </p>
           )}
 
           <dl className="flex flex-col gap-2 type-body-md">
             <SummaryRow label={`Items (${itemCount})`} value={checking ? null : formatInr(mrpTotal)} />
             {savings > 0 && (
               <SummaryRow label="Discount" value={`−${formatInr(savings)}`} valueClassName="text-tertiary font-semibold" />
+            )}
+            {totals.discountPaise > 0 && totals.bulkTier && (
+              <SummaryRow
+                label={`Bulk discount · ${totals.bulkTier.label} (${totals.bulkTier.percentOff}% off)`}
+                value={checking ? null : `−${formatInr(totals.discountPaise)}`}
+                valueClassName="text-tertiary font-semibold"
+              />
             )}
             <SummaryRow
               label="Shipping"

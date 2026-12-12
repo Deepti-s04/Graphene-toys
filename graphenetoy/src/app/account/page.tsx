@@ -10,7 +10,7 @@ import { ContactForm, FaqList } from "@/components/account/help-and-contact";
 import { ProfileForm } from "@/components/account/profile-form";
 import { ActionToast, BagDrawer } from "@/components/storefront/bag-drawer";
 import { SiteFooter } from "@/components/storefront/site-footer";
-import { AnnouncementBar, SiteHeader } from "@/components/storefront/site-header";
+import { SiteHeader } from "@/components/storefront/site-header";
 import { StorefrontProvider } from "@/components/storefront/storefront-provider";
 import type { OrderStatus } from "@/generated/prisma/client";
 import { formatInr } from "@/lib/money";
@@ -72,7 +72,6 @@ export default function AccountPage() {
   return (
     <StorefrontProvider>
       <div className="flex min-h-screen flex-col bg-light-surface text-light-on-surface font-body">
-        <AnnouncementBar />
         <SiteHeader />
         <main id="top" className="mx-auto w-full max-w-6xl flex-1 px-gutter-md pt-gutter-xl pb-section-lg lg:px-page-margin">
           <Suspense fallback={<AccountSkeleton />}>
