@@ -19,7 +19,7 @@ import { formatInr } from "@/lib/money";
 import { SUPPORT_EMAIL, SUPPORT_PHONE, SUPPORT_PHONE_TEL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { STORE_TIME_ZONE, todayIso } from "@/modules/kids/age";
-import { listOffers } from "@/modules/coupons/service";
+import { getWelcomeOffer, listOffers } from "@/modules/coupons/service";
 import { listKids } from "@/modules/kids/service";
 import { requireUser } from "@/server/authz";
 import { getAccountOverview } from "@/server/dal/account";
@@ -246,9 +246,11 @@ async function AccountContent() {
           <section id="gift-cards" className={cardClass}>
             <SectionHeading title="Gift cards" description="Gift cards and coupon codes. Apply a code in your bag at checkout." />
             <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-              {/* Example welcome card (5% off a first order), sealed in a tear-open holo pack. */}
+              {/* The live welcome coupon from the database, sealed in a tear-open holo pack. */}
               <div className="rounded-lg bg-light-surface-container-low p-4 shadow-sm">
-                <HoloGiftPack firstName={firstName} />
+                <Suspense fallback={<div className="h-[26rem] animate-pulse rounded-lg bg-light-surface-container" />}>
+                  <WelcomePack userId={user.id} firstName={firstName} />
+                </Suspense>
               </div>
               <div className="flex flex-col gap-3 rounded-lg bg-amber-50 p-5 shadow-sm">
                 <p className="font-headline text-title-lg text-light-on-surface">Offers for you</p>
@@ -338,4 +340,20 @@ async function OffersList({ userId }: { userId: string }) {
       ))}
     </ul>
   );
+}
+
+/** The welcome gift pack, or a short note once the shopper has used it or there isn't one. */
+async function WelcomePack({ userId, firstName }: { userId: string; firstName: string }) {
+  const offer = await getWelcomeOffer(userId);
+  if (!offer) {
+    return (
+      <div className="flex h-full min-h-48 flex-col items-center justify-center gap-2 text-center">
+        <p className="font-headline text-title-lg text-light-on-surface">No welcome gift right now</p>
+        <p className="max-w-xs font-body text-body-md text-light-on-surface-variant">
+          Welcome gifts are for a first order. Check the offers beside this for what you can use now.
+        </p>
+      </div>
+    );
+  }
+  return <HoloGiftPack firstName={firstName} offer={offer} />;
 }

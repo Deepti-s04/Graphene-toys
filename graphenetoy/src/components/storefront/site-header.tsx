@@ -217,21 +217,21 @@ export function SiteHeader({ current, transparent = false }: { current?: Current
           />
         )}
         <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-5 px-gutter-md py-4 lg:px-page-margin">
-          {/* Below lg: menu button on the left, logo centred. */}
+          {/* Below 1360px: menu button on the left, logo centred. */}
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
             aria-label="Open menu"
             aria-expanded={menuOpen}
             aria-controls="mobile-menu"
-            className={cn(iconButtonClass, "hover:text-light-primary lg:hidden", clearIcon)}
+            className={cn(iconButtonClass, "hover:text-light-primary min-[1360px]:hidden", clearIcon)}
           >
             <Menu className="size-5 transition-transform duration-200 ease-out group-hover/icon:scale-110" aria-hidden="true" />
           </button>
 
           <Link
             href="/#top"
-            className="group flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary max-lg:absolute max-lg:left-1/2 max-lg:-translate-x-1/2"
+            className="group flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary max-[1359px]:absolute max-[1359px]:left-1/2 max-[1359px]:-translate-x-1/2"
           >
             <BrandLogo size="lg" preload pop />
             <span className="sky-ink hidden font-headline text-title-lg tracking-tight text-light-on-surface sm:inline">
@@ -239,7 +239,7 @@ export function SiteHeader({ current, transparent = false }: { current?: Current
             </span>
           </Link>
 
-          <nav aria-label="Primary" className="hidden shrink-0 items-center gap-2 lg:flex">
+          <nav aria-label="Primary" className="hidden shrink-0 items-center gap-2 min-[1360px]:flex">
             {MEGA_TRIGGERS.map((item) => {
               const open = mega === item.id && !megaClosing;
               // Already on this item's page: underline it, no hover menu or hover effect.
@@ -290,7 +290,7 @@ export function SiteHeader({ current, transparent = false }: { current?: Current
             })}
           </nav>
 
-          <div className="flex items-center justify-end gap-3 lg:flex-1 lg:flex-initial">
+          <div className="flex items-center justify-end gap-3 min-[1360px]:flex-1 min-[1360px]:flex-initial">
             <SearchBox variant="desktop" query={query} setQuery={setQuery} inputRef={searchRef} />
 
             {/* One tidy tray for the account actions, like the Ages/Gifts buddies' toy box. */}
@@ -330,7 +330,7 @@ export function SiteHeader({ current, transparent = false }: { current?: Current
               <Link
                 href="/account"
                 aria-label="My account"
-                className={cn(iconButtonClass, "hidden hover:text-light-primary lg:inline-flex", clearIcon)}
+                className={cn(iconButtonClass, "hidden hover:text-light-primary min-[1360px]:inline-flex", clearIcon)}
               >
                 <UserRound
                   className="size-5 transition-transform duration-200 ease-out group-hover/icon:-translate-y-0.5"
@@ -369,7 +369,7 @@ export function SiteHeader({ current, transparent = false }: { current?: Current
         {/* Desktop mega menu, drops down from the header's bottom edge. Hidden once the page has
             scrolled onto that menu's own landing section. */}
         {mega && mega !== inSection && (
-          <div className="hidden lg:block">
+          <div className="hidden min-[1360px]:block">
             <MegaMenuPanel
               id={mega}
               closing={megaClosing}
@@ -449,7 +449,7 @@ function MobileMenu({
     "group flex items-center gap-3 rounded-2xl px-3 py-3 font-body text-label-lg font-bold text-light-on-surface transition-[background-color,translate,color] duration-200 ease-out hover:translate-x-1 hover:bg-light-surface-container-lowest hover:text-light-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary";
 
   return (
-    <div className="fixed inset-0 z-50 lg:hidden">
+    <div className="fixed inset-0 z-50 min-[1360px]:hidden">
       <div
         aria-hidden="true"
         onClick={onClose}

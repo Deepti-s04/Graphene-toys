@@ -43,7 +43,7 @@ export function HeroNewArrivals({ toys }: { toys: NewArrival[] }) {
 
   return (
     <div className="mt-14 flex w-full flex-col items-center gap-gutter-lg">
-      <ul className="flex w-full items-start justify-center" aria-label="New arrivals">
+      <ul className="flex w-full max-w-5xl items-start justify-center" aria-label="New arrivals">
         {shown.map((toy, i) => {
           const slot = SLOTS[i];
           return (
@@ -51,14 +51,14 @@ export function HeroNewArrivals({ toys }: { toys: NewArrival[] }) {
               key={toy.slug}
               style={{ animationDelay: `${i * 70}ms` }}
               className={cn(
-                "relative -mx-3 w-1/3 shrink-0 transition-[z-index] duration-0 hover:z-20 sm:-mx-4 md:w-1/5",
+                "relative -mx-2 w-[36%] shrink-0 transition-[z-index] duration-0 hover:z-20 sm:-mx-4 sm:w-1/3 md:w-1/5",
                 slot.featured ? "z-10" : "z-0",
                 slot.hideOnMobile && "hidden md:block",
                 picked ? "animate-pop-in" : "invisible",
               )}
             >
               <Link
-                href={`/shop/${toy.slug}`}
+                href={toy.href ?? `/shop/${toy.slug}`}
                 className={cn(
                   "group relative block aspect-[4/5] overflow-hidden rounded-xl border-4 border-light-surface-container-lowest shadow-ambient transition-transform duration-200 ease-card hover:-translate-y-3 hover:rotate-0 hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary motion-reduce:transition-none",
                   slot.tilt,

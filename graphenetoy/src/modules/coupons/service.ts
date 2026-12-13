@@ -6,7 +6,7 @@ import { LISTABLE_PRODUCT } from "@/modules/catalog/service";
 import { AppError } from "@/server/api/errors";
 
 import { checkCoupon, normalizeCouponCode, type CouponShopper } from "./rules";
-import type { AppliedCoupon, Offer } from "./types";
+import type { AppliedCoupon, Offer, WelcomeOffer } from "./types";
 
 /**
  * Coupons (ADR-040). A shopper types a code (or taps an offer); the server re-prices the
@@ -123,4 +123,36 @@ export async function releaseCoupon(tx: Prisma.TransactionClient, orderId: strin
   if (!redemption || redemption.status !== "APPLIED") return;
   await tx.couponRedemption.update({ where: { id: redemption.id }, data: { status: "RELEASED", releasedAt: new Date() } });
   await tx.coupon.update({ where: { id: redemption.couponId }, data: { usedCount: { decrement: 1 } } });
+}
+
+/**
+ * The welcome coupon behind the account page's gift pack: the best live, listed first-order
+ * coupon this shopper can still use. Null once they have placed an order, used it up, or
+ * there is no such coupon, so the pack never promises something checkout would refuse.
+ */
+export async function getWelcomeOffer(userId: string): Promise<WelcomeOffer | null> {
+  const now = new Date();
+  const coupons = await prisma.coupon.findMany({
+    where: { isActive: true, isListed: true, firstOrderOnly: true, startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+    orderBy: { createdAt: "asc" },
+    take: 10,
+  });
+  let best: { coupon: Coupon; discount: number } | null = null;
+  for (const coupon of coupons) {
+    // Judge it against a typical bag (the minimum spend, or ₹1,000) to rank welcome gifts.
+    const probe = Math.max(coupon.minSubtotalPaise, 100_000);
+    const result = checkCoupon(coupon, probe, await shopperState(prisma, userId, coupon.id), now);
+    if (result.ok && (!best || result.discountPaise > best.discount)) best = { coupon, discount: result.discountPaise };
+  }
+  if (!best) return null;
+  const c = best.coupon;
+  return {
+    code: c.code,
+    title: c.title,
+    type: c.type,
+    value: c.value,
+    maxDiscountPaise: c.maxDiscountPaise,
+    minSubtotalPaise: c.minSubtotalPaise,
+    expiresAt: c.expiresAt?.toISOString() ?? null,
+  };
 }

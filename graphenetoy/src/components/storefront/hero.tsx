@@ -2,6 +2,8 @@ import { ChevronRight } from "lucide-react";
 import { Suspense, type ReactNode } from "react";
 
 import { getNewArrivals } from "@/modules/catalog/service";
+import { SAMPLE_TOYS } from "@/modules/catalog/sample-toys";
+import type { NewArrival } from "@/modules/catalog/types";
 
 import { HeroSwapHeadline } from "./hero-swap-headline";
 import { HeroNewArrivals, HeroNewArrivalsSkeleton } from "./hero-new-arrivals";
@@ -51,7 +53,18 @@ export function Hero({ backdrop }: { backdrop?: ReactNode } = {}) {
 
 /** Newest toys from the catalogue (cached; refreshed when products change). */
 async function NewArrivalsFan() {
-  const toys = await getNewArrivals(12);
-  if (toys.length === 0) return null;
+  const arrivals = await getNewArrivals(12);
+  // No published toys with photos yet (a new catalogue still in drafts): show the bundled
+  // sample photos so the hero keeps its shape. They link to the shop, not to a product.
+  const toys: NewArrival[] =
+    arrivals.length > 0
+      ? arrivals
+      : SAMPLE_TOYS.slice(0, 12).map((toy) => ({
+          slug: toy.id,
+          name: toy.name,
+          categoryName: toy.category,
+          image: { url: toy.image, alt: toy.name },
+          href: "/shop",
+        }));
   return <HeroNewArrivals toys={toys} />;
 }

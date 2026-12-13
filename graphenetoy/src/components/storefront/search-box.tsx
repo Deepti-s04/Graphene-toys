@@ -294,5 +294,5 @@ export function SearchBox({
 
   // Desktop: a compact box in the header that widens over the menu while you type, so the
   // menu never gets pushed off the row. Wider at rest on very wide screens.
-  return desktop ? <div className="relative hidden h-11 w-32 shrink-0 lg:block 2xl:w-72">{form}</div> : form;
+  return desktop ? <div className="relative hidden h-11 w-32 shrink-0 min-[1360px]:block 2xl:w-56">{form}</div> : form;
 }

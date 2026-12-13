@@ -303,6 +303,14 @@
     xh-sleigh-in 5.5s cubic-bezier(0.25, 0.6, 0.3, 1) 0.3s both,
     xh-sleigh-float 7s ease-in-out 5.8s infinite alternate;
 }
+/* The sleigh flies across the sky behind the copy, so it only appears where there is open sky
+   beside the headline (wide screens). Bells would sit on top of the headline on phones. */
+@media (max-width: 1439px) {
+  .xh-sleigh { display: none; }
+}
+@media (max-width: 639px) {
+  .xmas-hero-bells { display: none; }
+}
 @keyframes xh-sleigh-in {
   from { transform: translate(-1900px, 160px) rotate(-6deg); opacity: 0; }
   20% { opacity: 1; }

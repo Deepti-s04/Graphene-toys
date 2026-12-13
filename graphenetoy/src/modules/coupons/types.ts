@@ -13,4 +13,16 @@ export type Offer = {
   discountPaise: number;
 };
 
+/** The first-order welcome coupon, as the account page's gift pack shows it. */
+export type WelcomeOffer = {
+  code: string;
+  title: string;
+  type: "PERCENT" | "FLAT";
+  /** Percent (1–100) for PERCENT, paise for FLAT. */
+  value: number;
+  maxDiscountPaise: number | null;
+  minSubtotalPaise: number;
+  expiresAt: string | null;
+};
+
 export type AppliedCoupon = { code: string; title: string; discountPaise: number };
