@@ -2,9 +2,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { Badge, EmptyState, FilterTabs, PageHeader, Pagination, SearchBar, Table, dateTime, qs, td, Card } from "@/components/admin/ui";
+import { FilterBar } from "@/components/admin/filter-bar";
 import { StockAdjuster } from "@/components/admin/stock-adjuster";
 import { pageParam } from "@/modules/admin/guard";
-import { LOW_STOCK, listInventory, recentMovements, type StockFilter } from "@/modules/admin/inventory";
+import { LOW_STOCK, inventoryCounts, listInventory, recentMovements, type StockFilter } from "@/modules/admin/inventory";
+import { getFormOptions } from "@/modules/admin/products";
 import { requireAdmin } from "@/server/authz";
 
 export const metadata = { title: "Inventory" };
@@ -21,22 +23,42 @@ async function Inventory({ searchParams }: { searchParams: PageProps<"/admin/inv
   await requireAdmin();
   const raw = await searchParams;
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() || undefined;
-  const filter = (["low", "out"].includes(one(raw.filter) ?? "") ? one(raw.filter) : "all") as StockFilter;
+  const filter = (["in", "low", "out"].includes(one(raw.filter) ?? "") ? one(raw.filter) : "all") as StockFilter;
   const q = one(raw.q)?.slice(0, 80);
   const page = pageParam(one(raw.page));
-  const [{ rows, total, pages }, movements] = await Promise.all([listInventory({ q, filter, page }), recentMovements()]);
+  const categoryId = one(raw.category)?.slice(0, 64);
+  const st = one(raw.status);
+  const status = (st === "PUBLISHED" || st === "DRAFT" ? st : undefined) as "PUBLISHED" | "DRAFT" | undefined;
+  const [{ rows, total, pages }, movements, counts, options] = await Promise.all([
+    listInventory({ q, filter, page, categoryId, status }),
+    recentMovements(),
+    inventoryCounts(),
+    getFormOptions(),
+  ]);
+  const f = { q, category: categoryId, status };
 
   return (
     <>
       <PageHeader title="Inventory" description="Stock for every option of every toy. “Sellable” is on hand minus what open orders are holding." />
       <FilterTabs
         tabs={[
-          { href: `/admin/inventory${qs({ q })}`, label: "All", active: filter === "all" },
-          { href: `/admin/inventory${qs({ filter: "low", q })}`, label: `Low (≤${LOW_STOCK})`, active: filter === "low" },
-          { href: `/admin/inventory${qs({ filter: "out", q })}`, label: "Sold out", active: filter === "out" },
+          { href: `/admin/inventory${qs({ ...f })}`, label: "All", active: filter === "all", count: counts.all },
+          { href: `/admin/inventory${qs({ ...f, filter: "in" })}`, label: "In stock", active: filter === "in", count: counts.in },
+          { href: `/admin/inventory${qs({ ...f, filter: "low" })}`, label: `Low (≤${LOW_STOCK})`, active: filter === "low", count: counts.low },
+          { href: `/admin/inventory${qs({ ...f, filter: "out" })}`, label: "Out of stock", active: filter === "out", count: counts.out },
         ]}
       />
-      <SearchBar action="/admin/inventory" q={q} placeholder="Toy name or SKU" keep={{ filter: filter === "all" ? undefined : filter }} />
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+        <SearchBar action="/admin/inventory" q={q} placeholder="Toy name or SKU" keep={{ filter: filter === "all" ? undefined : filter, category: categoryId, status }} />
+        <FilterBar
+          action="/admin/inventory"
+          keep={{ q, filter: filter === "all" ? undefined : filter }}
+          selects={[
+            { name: "category", label: "Category", value: categoryId ?? "", options: [{ value: "", label: "All categories" }, ...options.categories.map((c) => ({ value: c.id, label: c.name }))] },
+            { name: "status", label: "Visibility", value: status ?? "", options: [{ value: "", label: "Published and drafts" }, { value: "PUBLISHED", label: "Published only" }, { value: "DRAFT", label: "Drafts only" }] },
+          ]}
+        />
+      </div>
 
       {rows.length === 0 ? (
         <div className="rounded-xl border border-outline-variant bg-surface-container-lowest">
@@ -75,7 +97,7 @@ async function Inventory({ searchParams }: { searchParams: PageProps<"/admin/inv
           })}
         </Table>
       )}
-      <Pagination page={page} pages={pages} href={(p) => `/admin/inventory${qs({ filter: filter === "all" ? undefined : filter, q, page: p })}`} />
+      <Pagination page={page} pages={pages} href={(p) => `/admin/inventory${qs({ ...f, filter, page: p })}`} />
       <p className="type-label-sm text-on-surface-variant">{total} option{total === 1 ? "" : "s"} in this view.</p>
 
       <Card title="Recent stock changes">

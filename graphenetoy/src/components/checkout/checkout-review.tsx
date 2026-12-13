@@ -24,7 +24,7 @@ import { checkBag, type CheckBagResult } from "@/app/(store)/checkout/actions";
 import { placeOrderAction, verifyPaymentAction } from "@/app/(store)/checkout/order-actions";
 import { AddressDialog } from "@/components/checkout/address-form";
 import { AddressSection, PaymentSection } from "@/components/checkout/checkout-sections";
-import { GiftPackSection } from "@/components/checkout/gift-pack-section";
+import { CouponBox } from "@/components/checkout/coupon-box";
 import { loadRazorpay, openRazorpay } from "@/components/checkout/razorpay";
 import { useStorefront, type BagItem } from "@/components/storefront/storefront-provider";
 import { formatInr } from "@/lib/money";
@@ -32,10 +32,9 @@ import { cn } from "@/lib/utils";
 import { MAX_LINE_QTY } from "@/modules/catalog/constants";
 import type { BagVariantDto } from "@/modules/catalog/types";
 import type { AddressDto } from "@/modules/addresses/types";
-import { FREE_SHIPPING_THRESHOLD_PAISE as FREE_SHIPPING_PAISE, RESERVATION_MINUTES, type PaymentChoice } from "@/modules/checkout/constants";
-import { giftBoxCount, giftPackPaise, toGiftPackInput, type GiftPackDraft } from "@/modules/checkout/gift-pack";
+import { COD_ADVANCE_PERCENT, FREE_SHIPPING_THRESHOLD_PAISE as FREE_SHIPPING_PAISE, RESERVATION_MINUTES, type PaymentChoice } from "@/modules/checkout/constants";
 import { priceOrder } from "@/modules/checkout/pricing";
-import { nextTierAfter } from "@/modules/gifting/bulk";
+import type { AppliedCoupon } from "@/modules/coupons/types";
 
 // /checkout: delivery address → payment method → items → place order (ADR-016).
 // The bag lives in the browser, but every price, stock level and total shown here comes
@@ -84,7 +83,7 @@ export function CheckoutReview({
   const [dialog, setDialog] = useState<{ address?: AddressDto } | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [placeError, setPlaceError] = useState<string | null>(null);
-  const [giftPack, setGiftPack] = useState<GiftPackDraft | null>(null);
+  const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
   // Same key for retries of the same checkout, so the server returns the same order.
   const attemptKey = useRef<string | null>(null);
 
@@ -174,18 +173,13 @@ export function CheckoutReview({
   const blocked = rows.filter((row) => row.kind === "unavailable" || row.kind === "sample").length;
 
   // Display only; the server prices the order again with the same function.
-  const giftInput = giftPack ? toGiftPackInput(giftPack) : null;
-  const giftPaise = giftInput ? giftPackPaise(giftInput.items) : 0;
-  const giftMissingBox = giftInput !== null && giftBoxCount(giftInput.items) === 0;
-  const draft = priceOrder(buyable.map((row) => ({ unitPricePaise: row.live.price.pricePaise, quantity: row.qty })), null, giftPaise);
+  const draft = priceOrder(buyable.map((row) => ({ unitPricePaise: row.live.price.pricePaise, quantity: row.qty })), null, coupon?.discountPaise ?? 0, onlinePaymentEnabled);
   const chosen: PaymentChoice | null =
     payment === "COD" ? (draft.codAllowed ? "COD" : null) : onlinePaymentEnabled ? payment : null;
-  const totals = priceOrder(buyable.map((row) => ({ unitPricePaise: row.live.price.pricePaise, quantity: row.qty })), chosen, giftPaise);
+  const totals = priceOrder(buyable.map((row) => ({ unitPricePaise: row.live.price.pricePaise, quantity: row.qty })), chosen, coupon?.discountPaise ?? 0, onlinePaymentEnabled);
   const subtotal = totals.subtotalPaise;
   const savings = mrpTotal - subtotal;
-  // Bulk orders (10+ toys) ship free, so they need nothing more.
-  const toFreeShipping = totals.bulkTier ? 0 : Math.max(FREE_SHIPPING_PAISE - totals.merchandisePaise, 0);
-  const nextBulk = nextTierAfter(totals.units);
+  const toFreeShipping = Math.max(FREE_SHIPPING_PAISE - subtotal, 0);
   const busy = phase !== "idle";
 
   // Why the button can't be pressed yet, if it can't.
@@ -203,9 +197,7 @@ export function CheckoutReview({
               ? "Remove the items that can't be ordered to continue."
               : buyable.length === 0
                 ? "Your bag has nothing that can be ordered."
-                : giftMissingBox
-                  ? "Add at least one gift box, or switch gift packing off."
-                  : null;
+                : null;
 
   function finish(orderNumber: string, items: { variantId: string; quantity: number }[]) {
     setPhase("done");
@@ -220,7 +212,7 @@ export function CheckoutReview({
     attemptKey.current ??= crypto.randomUUID();
     const items = buyable.map((row) => ({ variantId: row.id, quantity: row.qty }));
 
-    const result = await placeOrderAction({ items, addressId, payment: chosen, giftPack: giftInput, attemptKey: attemptKey.current });
+    const result = await placeOrderAction({ items, addressId, payment: chosen, attemptKey: attemptKey.current, couponCode: coupon?.code });
     if (!result.ok) {
       if (result.code === "CONFLICT") attemptKey.current = null; // timed out or stock changed: start fresh
       setPhase("idle");
@@ -294,8 +286,10 @@ export function CheckoutReview({
       : !chosen
         ? "Place order"
         : chosen === "COD"
-      ? `Place order · ${formatInr(totals.totalPaise)}`
-      : `Pay ${formatInr(totals.totalPaise)}`;
+          ? totals.advancePaise > 0
+            ? `Pay ${formatInr(totals.advancePaise)} & place order`
+            : `Place order · ${formatInr(totals.totalPaise)}`
+          : `Pay ${formatInr(totals.totalPaise)}`;
 
   const placeButton = (className?: string) =>
     !account ? (
@@ -375,7 +369,6 @@ export function CheckoutReview({
           ))}
         </ul>
       </section>
-      {buyable.length > 0 && <GiftPackSection value={giftPack} onChange={setGiftPack} />}
       </div>
 
       {dialog && account && (
@@ -412,18 +405,19 @@ export function CheckoutReview({
               <div className="h-2 overflow-hidden rounded-full bg-surface-container" aria-hidden="true">
                 <div
                   className="h-full rounded-full bg-tertiary transition-[width] duration-500 ease-standard"
-                  style={{ width: `${Math.min((totals.merchandisePaise / FREE_SHIPPING_PAISE) * 100, 100)}%` }}
+                  style={{ width: `${Math.min((subtotal / FREE_SHIPPING_PAISE) * 100, 100)}%` }}
                 />
               </div>
             </div>
           )}
 
-          {buyable.length > 0 && nextBulk && nextBulk.minQty - totals.units <= 5 && (
-            <p className="flex items-center gap-2 rounded-md bg-secondary-container/60 px-gutter-sm py-2 type-label-lg text-on-secondary-container">
-              <span aria-hidden="true">{nextBulk.perkIcon}</span>
-              Add {nextBulk.minQty - totals.units} more {nextBulk.minQty - totals.units === 1 ? "toy" : "toys"} for{" "}
-              {nextBulk.percentOff}% off everything
-            </p>
+          {!checking && buyable.length > 0 && (
+            <CouponBox
+              items={buyable.map((row) => ({ variantId: row.id, quantity: row.qty }))}
+              applied={coupon}
+              onChange={setCoupon}
+              disabled={busy}
+            />
           )}
 
           <dl className="flex flex-col gap-2 type-body-md">
@@ -431,20 +425,16 @@ export function CheckoutReview({
             {savings > 0 && (
               <SummaryRow label="Discount" value={`−${formatInr(savings)}`} valueClassName="text-tertiary font-semibold" />
             )}
-            {totals.discountPaise > 0 && totals.bulkTier && (
-              <SummaryRow
-                label={`Bulk discount · ${totals.bulkTier.label} (${totals.bulkTier.percentOff}% off)`}
-                value={checking ? null : `−${formatInr(totals.discountPaise)}`}
-                valueClassName="text-tertiary font-semibold"
-              />
-            )}
             <SummaryRow
               label="Shipping"
               value={checking ? null : totals.shippingPaise === 0 ? "Free" : formatInr(totals.shippingPaise)}
               valueClassName={totals.shippingPaise === 0 ? "text-tertiary font-semibold" : undefined}
             />
+            {totals.discountPaise > 0 && coupon && (
+              <SummaryRow label={`Coupon (${coupon.code})`} value={`−${formatInr(totals.discountPaise)}`} valueClassName="text-tertiary font-semibold" />
+            )}
             {totals.codFeePaise > 0 && <SummaryRow label="Cash on Delivery fee" value={formatInr(totals.codFeePaise)} />}
-            {totals.giftPackPaise > 0 && <SummaryRow label="Gift pack" value={formatInr(totals.giftPackPaise)} />}
+            <SummaryRow label="Gift-ready box" value="Free" valueClassName="text-tertiary font-semibold" />
           </dl>
 
           <div className="flex items-baseline justify-between border-t border-outline-variant pt-gutter-md">
@@ -457,6 +447,12 @@ export function CheckoutReview({
               </span>
             )}
           </div>
+          {chosen === "COD" && totals.advancePaise > 0 && !checking && (
+            <dl className="flex flex-col gap-1.5 rounded-md bg-surface-container-low p-gutter-sm type-body-md">
+              <SummaryRow label={`Pay now (${COD_ADVANCE_PERCENT}%)`} value={formatInr(totals.advancePaise)} valueClassName="font-semibold" />
+              <SummaryRow label="Pay on delivery" value={formatInr(totals.dueOnDeliveryPaise)} />
+            </dl>
+          )}
           {savings > 0 && !checking && (
             <p className="-mt-2 type-label-sm text-tertiary">You save {formatInr(savings)} on this order</p>
           )}
@@ -479,13 +475,17 @@ export function CheckoutReview({
           <p id="place-help" className="text-center type-label-sm text-on-surface-variant">
             {!account
               ? "Your bag stays saved while you sign in."
-              : (blocker ?? (chosen === "COD" ? "Pay in cash when your toys arrive." : "You'll pay securely with Razorpay."))}
+              : (blocker ?? (chosen === "COD"
+                  ? totals.advancePaise > 0
+                    ? `Pay ${formatInr(totals.advancePaise)} now to confirm, and ${formatInr(totals.dueOnDeliveryPaise)} in cash on delivery.`
+                    : "Pay in cash when your toys arrive."
+                  : "You'll pay securely with Razorpay."))}
           </p>
         </div>
 
         <ul className="grid grid-cols-2 gap-2">
           {[
-            { icon: Gift, label: giftPack ? "Packed as a gift" : "Gift packing available" },
+            { icon: Gift, label: "Ships in a gift-ready box" },
             { icon: Check, label: "Prices checked live" },
           ].map(({ icon: Icon, label }) => (
             <li

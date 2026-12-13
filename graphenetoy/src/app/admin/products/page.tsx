@@ -1,13 +1,15 @@
-import { Plus } from "lucide-react";
+import { Download, Plus } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { Badge, EmptyState, FilterTabs, PageHeader, Pagination, SearchBar, Table, buttonClass, qs, td } from "@/components/admin/ui";
-import { ProductStatusButton } from "@/components/admin/product-status";
+import { EmptyState, FilterTabs, PageHeader, Pagination, SearchBar, buttonClass, qs } from "@/components/admin/ui";
+import { FilterBar } from "@/components/admin/filter-bar";
+import { ImportCsv } from "@/components/admin/import-csv";
+import { ProductTable } from "@/components/admin/product-table";
 import type { ProductStatus } from "@/generated/prisma/client";
 import { formatInr } from "@/lib/money";
 import { pageParam } from "@/modules/admin/guard";
-import { listProductsForAdmin } from "@/modules/admin/products";
+import { getFormOptions, listProductsForAdmin, productStockCounts, type ProductAttention, type ProductStockFilter } from "@/modules/admin/products";
 import { requireAdmin } from "@/server/authz";
 
 export const metadata = { title: "Products" };
@@ -28,7 +30,17 @@ async function Products({ searchParams }: { searchParams: PageProps<"/admin/prod
   const status = (["DRAFT", "PUBLISHED", "ARCHIVED"].includes(s ?? "") ? s : undefined) as ProductStatus | undefined;
   const q = one(raw.q)?.slice(0, 80);
   const page = pageParam(one(raw.page));
-  const { rows, total, pages, counts } = await listProductsForAdmin({ q, status, page });
+  const st = one(raw.stock);
+  const stock = (["in", "low", "out"].includes(st ?? "") ? st : undefined) as ProductStockFilter | undefined;
+  const at = one(raw.attention);
+  const attention = (["no-photo", "no-price", "no-description"].includes(at ?? "") ? at : undefined) as ProductAttention | undefined;
+  const categoryId = one(raw.category)?.slice(0, 64);
+  const [{ rows, total, pages, counts }, stockCounts, options] = await Promise.all([
+    listProductsForAdmin({ q, status, page, stock, categoryId, attention }),
+    productStockCounts(),
+    getFormOptions(),
+  ]);
+  const f = { status, stock, category: categoryId, attention, q };
   const all = (counts.DRAFT ?? 0) + (counts.PUBLISHED ?? 0) + (counts.ARCHIVED ?? 0);
 
   return (
@@ -37,66 +49,79 @@ async function Products({ searchParams }: { searchParams: PageProps<"/admin/prod
         title="Products"
         description={`${total} toy${total === 1 ? "" : "s"} in this view`}
         actions={
-          <Link href="/admin/products/new" className={buttonClass.primary}>
-            <Plus className="size-4" aria-hidden="true" /> Add toy
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <a href={`/admin/products/export${qs({ q, status, stock, category: categoryId, attention })}`} className={buttonClass.secondary}>
+              <Download className="size-4" aria-hidden="true" /> Export CSV
+            </a>
+            <ImportCsv />
+            <Link href="/admin/products/new" className={buttonClass.primary}>
+              <Plus className="size-4" aria-hidden="true" /> Add toy
+            </Link>
+          </div>
         }
       />
       <FilterTabs
         tabs={[
-          { href: `/admin/products${qs({ q })}`, label: "All", active: !status, count: all },
-          { href: `/admin/products${qs({ status: "PUBLISHED", q })}`, label: "Published", active: status === "PUBLISHED", count: counts.PUBLISHED ?? 0 },
-          { href: `/admin/products${qs({ status: "DRAFT", q })}`, label: "Drafts", active: status === "DRAFT", count: counts.DRAFT ?? 0 },
-          { href: `/admin/products${qs({ status: "ARCHIVED", q })}`, label: "Archived", active: status === "ARCHIVED", count: counts.ARCHIVED ?? 0 },
+          { href: `/admin/products${qs({ ...f, status: undefined })}`, label: "All", active: !status, count: all },
+          { href: `/admin/products${qs({ ...f, status: "PUBLISHED" })}`, label: "Published", active: status === "PUBLISHED", count: counts.PUBLISHED ?? 0 },
+          { href: `/admin/products${qs({ ...f, status: "DRAFT" })}`, label: "Drafts", active: status === "DRAFT", count: counts.DRAFT ?? 0 },
+          { href: `/admin/products${qs({ ...f, status: "ARCHIVED" })}`, label: "Archived", active: status === "ARCHIVED", count: counts.ARCHIVED ?? 0 },
         ]}
       />
-      <SearchBar action="/admin/products" q={q} placeholder="Toy name or SKU" keep={{ status }} />
+      <FilterTabs
+        tabs={[
+          { href: `/admin/products${qs({ ...f, stock: undefined })}`, label: "Any stock", active: !stock },
+          { href: `/admin/products${qs({ ...f, stock: "in" })}`, label: "In stock", active: stock === "in", count: stockCounts.in },
+          { href: `/admin/products${qs({ ...f, stock: "low" })}`, label: "Low stock (≤5)", active: stock === "low", count: stockCounts.low },
+          { href: `/admin/products${qs({ ...f, stock: "out" })}`, label: "Out of stock", active: stock === "out", count: stockCounts.out },
+        ]}
+      />
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+        <SearchBar action="/admin/products" q={q} placeholder="Toy name or SKU" keep={{ status, stock, category: categoryId, attention }} />
+        <FilterBar
+          action="/admin/products"
+          keep={{ q, status, stock }}
+          selects={[
+            { name: "category", label: "Category", value: categoryId ?? "", options: [{ value: "", label: "All categories" }, ...options.categories.map((c) => ({ value: c.id, label: c.name }))] },
+            {
+              name: "attention",
+              label: "Needs work",
+              value: attention ?? "",
+              options: [
+                { value: "", label: "Everything" },
+                { value: "no-photo", label: "No photo" },
+                { value: "no-price", label: "Price not set (₹1)" },
+                { value: "no-description", label: "No description" },
+              ],
+            },
+          ]}
+        />
+      </div>
 
       {rows.length === 0 ? (
         <div className="rounded-xl border border-outline-variant bg-surface-container-lowest">
-          <EmptyState title="No toys here">Add your first toy with the button above.</EmptyState>
+          <EmptyState title="No toys here">Nothing matches these filters. Clear them, or add a toy with the button above.</EmptyState>
         </div>
       ) : (
-        <Table head={["Toy", "Category", "Price", "Stock", "Status", ""]}>
-          {rows.map((p) => {
-            const active = p.variants.filter((v) => v.isActive);
-            const prices = active.map((v) => v.sellingPricePaise);
-            const stock = p.variants.reduce((n, v) => n + Math.max(0, (v.inventory?.onHand ?? 0) - (v.inventory?.reserved ?? 0)), 0);
-            return (
-              <tr key={p.id} className="motion-state-change hover:bg-surface-container-low">
-                <td className={td}>
-                  <div className="flex items-center gap-3">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {p.images[0] ? <img src={p.images[0].imageUrl} alt="" className="size-10 shrink-0 rounded-md bg-surface-container object-cover" /> : <span className="size-10 shrink-0 rounded-md bg-amber-100" aria-hidden="true" />}
-                    <Link href={`/admin/products/${p.id}`} className="type-label-lg hover:text-primary hover:underline">
-                      {p.name}
-                    </Link>
-                  </div>
-                </td>
-                <td className={td}>{p.category.name}</td>
-                <td className={`${td} whitespace-nowrap tabular-nums`}>
-                  {prices.length === 0 ? "—" : Math.min(...prices) === Math.max(...prices) ? formatInr(prices[0]) : `${formatInr(Math.min(...prices))}+`}
-                </td>
-                <td className={td}>
-                  <Badge tone={stock === 0 ? "bad" : stock <= 5 ? "warn" : "good"}>{stock === 0 ? "Sold out" : stock}</Badge>
-                </td>
-                <td className={td}>
-                  <Badge tone={p.status === "PUBLISHED" ? "good" : p.status === "DRAFT" ? "warn" : "neutral"}>{p.status.toLowerCase()}</Badge>
-                </td>
-                <td className={`${td} text-right`}>
-                  <div className="flex items-center justify-end gap-2">
-                    <Link href={`/admin/products/${p.id}`} className={buttonClass.secondary}>
-                      Edit
-                    </Link>
-                    <ProductStatusButton productId={p.id} status={p.status} />
-                  </div>
-                </td>
-              </tr>
-            );
+        <ProductTable
+          total={total}
+          filters={{ q, status, stock, categoryId, attention }}
+          categories={options.categories}
+          rows={rows.map((p) => {
+            const prices = p.variants.filter((v) => v.isActive).map((v) => v.sellingPricePaise);
+            return {
+              id: p.id,
+              name: p.name,
+              image: p.images[0]?.imageUrl ?? null,
+              category: p.category.name,
+              priceLabel: prices.length === 0 ? "—" : Math.min(...prices) === Math.max(...prices) ? formatInr(prices[0]) : `${formatInr(Math.min(...prices))}+`,
+              stock: p.variants.reduce((n, v) => n + Math.max(0, (v.inventory?.onHand ?? 0) - (v.inventory?.reserved ?? 0)), 0),
+              status: p.status,
+            };
           })}
-        </Table>
+        />
       )}
-      <Pagination page={page} pages={pages} href={(n) => `/admin/products${qs({ status, q, page: n })}`} />
+      <Pagination page={page} pages={pages} href={(n) => `/admin/products${qs({ ...f, page: n })}`} />
     </>
   );
 }

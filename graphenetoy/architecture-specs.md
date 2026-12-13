@@ -863,6 +863,36 @@ Template:
   - Weights and window are constants in `bestsellers.ts`; tune with the owner.
 - **Why:** Project owner request: bestsellers by most sold, ratings and reviews together.
 - **2026-12-11, layout (owner mock-up):** Curated toys header: title left, a "Shop for a kid" pill (kids' initials + "+", menu of names with age band, "Add a kid profile" → `/account`) top right; age chips in one row underneath. One kid: "Shop for <name>".
+
+### ADR-040 — Coupons and offers
+
+- **Decision:** `Coupon` and `CouponRedemption` tables (migrations 019, 020). Shoppers type a code or tap a listed offer in the checkout summary; the account page's Gift cards section lists offers with a Copy button. Rules live in `src/modules/coupons/rules.ts` (pure): percent or flat, optional cap, minimum items subtotal, start/expiry, total and per-shopper limits, first-order-only. The discount comes off the items subtotal; shipping and the COD fee are unchanged (free-shipping threshold still uses the pre-discount subtotal). One coupon per order.
+- **Server authority:** the browser sends only a code. `placeOrder` re-prices, re-checks the code, and inside the order transaction locks the coupon row, re-checks, writes a `CouponRedemption` and bumps `usedCount`, so two checkouts can't take the last use. The use is given back (`releaseCoupon`) when the order times out, Razorpay setup fails, a paid order is cancelled for lack of stock, or an admin cancels it. Order stores `discountPaise` and `couponCodeSnapshot`. The code is part of the idempotency fingerprint.
+- **Limits:** `coupons.check` rate limit (20 per 10 min per user) on code checks and offer lookups.
+- **Seeded (SQL, in migration 019):** FIRST5 (5% off a first order, up to ₹250; backs the welcome card), PLAY100 (₹100 off ₹799+), TOY10 (10% off ₹1,999+, up to ₹400).
+- **Not built:** admin screens for creating coupons (use SQL until then), per-category/product coupons, stacking, refunds returning coupon uses. Owner to confirm the policy numbers above.
+
+### ADR-041 — Product photos on Cloudinary
+
+- **Decision:** Admin uploads photos straight from the browser to Cloudinary using a signature made by the `signImageUploadAction` Server Action (admin only; `src/server/providers/cloudinary.ts`, no SDK). `ProductImage` stores Cloudinary's `secure_url` (`imageUrl`), `publicId`, `width` and `height` (columns already existed, no migration). Folder `graphene-toys/products`; JPG/PNG/WebP/AVIF, up to 10 MB each.
+- **Delivery:** `images.loaderFile` (`src/lib/image-loader.ts`) makes every `next/image` ask Cloudinary's CDN for `f_auto,q_auto,c_limit,w_<width>`, so our server does no image work. Non-Cloudinary paths (photos still in `/public`) are served as they are, unoptimised.
+- **Cleanup:** removing a photo in the product form also deletes it from Cloudinary (best effort). A `publicId` is only stored if the URL is on `res.cloudinary.com`.
+- **Env:** `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` (server only). Without them the uploader shows a friendly error and pasting a link still works.
+- **Not done:** moving the existing `/images/toys/*` photos to Cloudinary.
+
+### ADR-042 — Cash on Delivery takes a 10% online advance
+
+- **Decision:** Client rule (owner, 2026-12-12): a COD order pays `COD_ADVANCE_PERCENT` = 10% of its total online up front; the rest is collected on delivery. The total still includes shipping and the ₹49 COD fee, and the ₹5,000 cap is unchanged. Advance = max(₹1, ceil(10% of total)). New column `Order.advancePaise` (migration 021); `priceOrder` returns `advancePaise` and `dueOnDeliveryPaise`.
+- **Flow:** a COD order now behaves like an online order for its advance: stock reserved, status `PENDING_PAYMENT`, Razorpay order for the advance only (`chargePaise`), confirmed by the existing verify/webhook path, which also handles expiry and release. `paymentMethod` stays `COD`. The shopper sees "Pay ₹X & place order", a pay-now / pay-on-delivery split in the summary, on the success page and in the confirmation email. Admin sees the amount to collect and the advance payment.
+- **Without Razorpay:** development places plain COD (no advance) so the flow can be tried without keys; production refuses COD with `SERVICE_UNAVAILABLE`.
+- **Open:** whether the ₹49 COD fee should stay now that there is an advance; refunding the advance when a COD order is cancelled or refused on delivery (no refund flow yet, admin cancel of an advance-paid order is blocked until refunds exist); whether the advance is refundable on refusal.
+
+### ADR-043 — Admin bulk product editing and coupon management
+
+- **Bulk edit:** the product list has tick boxes and a toolbar (category, price/MRP, publish, drafts, archive) for the ticked rows or, via "Select all N matching", for every product the current filters show (up to 2,000). Publishing skips toys with no photo, a ₹1 placeholder price, no active option, or still in "Uncategorised", and reports why. Price applies to every option of a toy. One `AuditLog` row per bulk action (`src/modules/admin/bulk.ts`).
+- **CSV:** `GET /admin/products/export` (admin only, same filters as the list) downloads one row per option (`sku, name, category, price, mrp, status, description, age_min, age_max, stock`). Import (`importProductsAction`) matches rows by SKU, leaves empty cells alone, validates every row, and first runs as a preview that is rolled back; "Apply" runs it for real. `stock` and `name` are read-only in the file. Cells starting with `= + - @` are escaped on export.
+- **Coupons:** `/admin/coupons` lists, creates, edits, pauses/resumes and (if never used) deletes coupons, with uses, discount given away and recent redemptions. Dates are entered in India time. A used code can't be renamed or deleted, only paused, and the usage limit can't go below uses so far. Checkout logic is unchanged (ADR-040).
+
 - **2026-12-11, Curated toys badge and hover (owner request):** the section's photo badge is replaced by the mock-up's gift icon in a gold rounded square. Inside `#featured-toys` nothing turns green on hover: gradient buttons deepen instead of sliding to green, other button hovers are deep red `#8e0909`, heart hover is red.
 
 ### ADR-034 — Gradient shopping buttons site-wide; "Buy on Amazon" on every product
@@ -1003,3 +1033,5 @@ Template:
 - **Why:** Project owner request.
 - **2026-12-13, backgrounds (owner request):** dark backgrounds are a warm "Christmas night" cocoa-charcoal (page `#15110f`, cards `#1e1916`, panels `#241e1b`, raised `#2d2622`; text `#f5ece6`), lighter as they rise so cards look lifted. Fixed the landing page staying light: its `.theme-christmas` wrapper re-declares the light surfaces and palettes, so `.dark .theme-christmas` now repeats every dark role and palette. Hero snow hills and the page band's ground become moonlit snow; the red hero keeps its light headline chips (`.dark .theme-christmas .sky-scope`).
 - **2026-12-13, Santa and search (owner request, ADR-031/032):** the hero's white sleigh silhouette is now a colourful Santa (red coat, white beard, hat, belt) in a red-and-gold sleigh with three wrapped presents, pulled by two brown reindeer (Rudolph's red nose leads), placed beside the headline clear of the bells. The desktop header search rests compact (128px, 288px on 2xl) and widens to 26rem over the menu while focused, so the menu is never pushed off the row.
+
+> **Merge note (2026-12-13):** Deepti's `main` (PR #7, #8) was merged except the parts that conflict with coupons (ADR-040) and the COD advance (ADR-042): ADR-035 bulk-order tiers and ADR-038 gift packing are **documented above but not wired into checkout yet**. Her `019_gift_pack` migration, the `priceOrder` / `placeOrder` / email / admin-order changes for them, and `gifts-experience.tsx` were left out. `gift-pack.ts`, `gift-pack-section.tsx` and `gifting/bulk.ts` are present but unused. Both features discount or add to the same order totals as coupons, so they need one combined pricing design (bulk discount + coupon + gift pack + COD advance) before being merged.

@@ -58,7 +58,14 @@ export type ProductCard = {
 };
 
 /** A newest toy for the landing hero: public content only, no price or stock. */
-export type NewArrival = { slug: string; name: string; categoryName: string; image: { url: string; alt: string } };
+export type NewArrival = {
+  slug: string;
+  name: string;
+  categoryName: string;
+  image: { url: string; alt: string };
+  /** Where the card links. Defaults to the product page; set for stand-in cards. */
+  href?: string;
+};
 
 export type ProductSort = "relevance" | "newest" | "price_asc" | "price_desc" | "name_asc";
 

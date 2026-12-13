@@ -1,4 +1,4 @@
-// GrapheneToy database schema (TSE-DB-001 / RFC TSE-SD-001 Ã‚Â§7).
+// GrapheneToy database schema (TSE-DB-001 / RFC TSE-SD-001 §7).
 //
 // Conventions:
 // - Monetary values are integer paise (Int) + ISO currency code. Never floats.
@@ -176,6 +176,7 @@ model User {
   auditLogs             AuditLog[]
   reviews               Review[]
   kidProfiles           KidProfile[]
+  couponRedemptions     CouponRedemption[]
 
   @@map("user")
 }
@@ -475,9 +476,8 @@ model Order {
   discountPaise           Int           @default(0)
   shippingPaise           Int           @default(0)
   codFeePaise             Int           @default(0)
-  /// Gift packing chosen at checkout (ADR-038): price and what to pack (box, bag, fillers, message).
-  giftPackPaise           Int           @default(0)
-  giftPackSnapshot        Json?
+  /** COD orders: the part paid online up front. The rest (totalPaise - advancePaise) is collected on delivery. */
+  advancePaise            Int           @default(0)
   taxPaise                Int           @default(0)
   totalPaise              Int
   currency                String        @default("INR")
@@ -495,6 +495,7 @@ model Order {
   inventoryReservations InventoryReservation[]
   shipments             Shipment[]
   notifications         Notification[]
+  couponRedemption      CouponRedemption?
 
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
@@ -801,4 +802,85 @@ enum KidGender {
   GIRL
   BOY
   UNSPECIFIED
+}
+
+// ===========================================================================
+// Coupons and offers (ADR-040)
+// ===========================================================================
+
+enum CouponType {
+  PERCENT
+  FLAT
+}
+
+enum CouponRedemptionStatus {
+  /**
+   * Reserved by an order that is pending or placed: counts against the limits.
+   */
+  APPLIED
+  /**
+   * The order was cancelled or timed out: the use is given back.
+   */
+  RELEASED
+}
+
+model Coupon {
+  id               String     @id @default(cuid())
+  /**
+   * Upper-case, unique. What the shopper types.
+   */
+  code             String     @unique
+  title            String
+  description      String?
+  type             CouponType
+  /**
+   * PERCENT: 1-100. FLAT: paise off.
+   */
+  value            Int
+  /**
+   * Cap on a PERCENT discount, in paise.
+   */
+  maxDiscountPaise Int?
+  /**
+   * Items subtotal needed before the coupon applies, in paise.
+   */
+  minSubtotalPaise Int        @default(0)
+  startsAt         DateTime   @default(now())
+  expiresAt        DateTime?
+  /**
+   * Total uses across all shoppers; null = unlimited.
+   */
+  usageLimit       Int?
+  usedCount        Int        @default(0)
+  perUserLimit     Int        @default(1)
+  firstOrderOnly   Boolean    @default(false)
+  /**
+   * Shown in the offers list. Hidden coupons still work when typed.
+   */
+  isListed         Boolean    @default(true)
+  isActive         Boolean    @default(true)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  redemptions CouponRedemption[]
+
+  @@index([isActive, isListed, expiresAt])
+}
+
+model CouponRedemption {
+  id            String                 @id @default(cuid())
+  couponId      String
+  userId        String
+  orderId       String                 @unique
+  discountPaise Int
+  status        CouponRedemptionStatus @default(APPLIED)
+  createdAt     DateTime               @default(now())
+  releasedAt    DateTime?
+
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([couponId, status])
+  @@index([userId, couponId, status])
 }

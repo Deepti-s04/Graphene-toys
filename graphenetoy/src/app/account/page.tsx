@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { AccountNav } from "@/components/account/account-nav";
 import { AppearanceSettings } from "@/components/account/appearance-settings";
 import { HoloGiftPack } from "@/components/account/holo-gift-pack";
+import { CopyCodeButton } from "@/components/account/copy-code-button";
 import { KidProfiles } from "@/components/account/kid-profiles";
 import { ContactForm, FaqList } from "@/components/account/help-and-contact";
 import { ProfileForm } from "@/components/account/profile-form";
@@ -18,6 +19,7 @@ import { formatInr } from "@/lib/money";
 import { SUPPORT_EMAIL, SUPPORT_PHONE, SUPPORT_PHONE_TEL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { STORE_TIME_ZONE, todayIso } from "@/modules/kids/age";
+import { getWelcomeOffer, listOffers } from "@/modules/coupons/service";
 import { listKids } from "@/modules/kids/service";
 import { requireUser } from "@/server/authz";
 import { getAccountOverview } from "@/server/dal/account";
@@ -242,32 +244,19 @@ async function AccountContent() {
 
           {/* Gift cards */}
           <section id="gift-cards" className={cardClass}>
-            <SectionHeading title="Gift cards" description="Send a Graphene Toys gift card for a birthday surprise." />
+            <SectionHeading title="Gift cards" description="Gift cards and coupon codes. Apply a code in your bag at checkout." />
             <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-              {/* Example welcome card (5% off a first order), sealed in a tear-open holo pack. */}
+              {/* The live welcome coupon from the database, sealed in a tear-open holo pack. */}
               <div className="rounded-lg bg-light-surface-container-low p-4 shadow-sm">
-                <HoloGiftPack firstName={firstName} />
+                <Suspense fallback={<div className="h-[26rem] animate-pulse rounded-lg bg-light-surface-container" />}>
+                  <WelcomePack userId={user.id} firstName={firstName} />
+                </Suspense>
               </div>
               <div className="flex flex-col gap-3 rounded-lg bg-amber-50 p-5 shadow-sm">
-                <p className="font-headline text-title-lg text-light-on-surface">Redeem a gift card</p>
-                <div className="flex gap-2">
-                  <input
-                    disabled
-                    placeholder="Gift codes coming soon"
-                    aria-label="Gift card code"
-                    className="w-full rounded-full bg-light-surface-container-lowest px-4 py-2.5 font-body text-body-md shadow-sm placeholder:text-light-outline disabled:cursor-not-allowed"
-                  />
-                  <button
-                    type="button"
-                    disabled
-                    className="rounded-full bg-light-primary px-5 py-2.5 font-body text-label-lg text-light-on-primary opacity-50"
-                  >
-                    Apply
-                  </button>
-                </div>
-                <p className="font-body text-body-md text-light-on-surface-variant">
-                  Want one sooner? Write to us from the contact form below.
-                </p>
+                <p className="font-headline text-title-lg text-light-on-surface">Offers for you</p>
+                <Suspense fallback={<div className="h-32 animate-pulse rounded-lg bg-light-surface-container" />}>
+                  <OffersList userId={user.id} />
+                </Suspense>
               </div>
             </div>
           </section>
@@ -328,4 +317,43 @@ function AccountSkeleton() {
       </div>
     </div>
   );
+}
+
+async function OffersList({ userId }: { userId: string }) {
+  const offers = await listOffers(userId, null);
+  if (offers.length === 0) {
+    return <p className="font-body text-body-md text-light-on-surface-variant">No offers right now. Check back soon!</p>;
+  }
+  return (
+    <ul className="flex flex-col gap-3">
+      {offers.map((offer) => (
+        <li key={offer.code} className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-light-outline bg-light-surface-container-lowest p-3">
+          <div className="min-w-0">
+            <p className="font-headline text-title-md tracking-[0.15em] text-light-primary">{offer.code}</p>
+            <p className="font-body text-body-md text-light-on-surface">{offer.title}</p>
+            {offer.description ? (
+              <p className="font-body text-label-sm text-light-on-surface-variant">{offer.description}</p>
+            ) : null}
+          </div>
+          <CopyCodeButton code={offer.code} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The welcome gift pack, or a short note once the shopper has used it or there isn't one. */
+async function WelcomePack({ userId, firstName }: { userId: string; firstName: string }) {
+  const offer = await getWelcomeOffer(userId);
+  if (!offer) {
+    return (
+      <div className="flex h-full min-h-48 flex-col items-center justify-center gap-2 text-center">
+        <p className="font-headline text-title-lg text-light-on-surface">No welcome gift right now</p>
+        <p className="max-w-xs font-body text-body-md text-light-on-surface-variant">
+          Welcome gifts are for a first order. Check the offers beside this for what you can use now.
+        </p>
+      </div>
+    );
+  }
+  return <HoloGiftPack firstName={firstName} offer={offer} />;
 }

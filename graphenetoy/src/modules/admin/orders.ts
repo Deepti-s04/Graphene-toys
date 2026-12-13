@@ -4,6 +4,8 @@ import type { OrderStatus, Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AppError, notFound } from "@/server/api/errors";
 
+import { releaseCoupon } from "@/modules/coupons/service";
+
 import { PAGE_SIZE } from "./guard";
 
 // Admin order management. Order, payment and shipment have separate state machines
@@ -36,10 +38,27 @@ export const NEXT_STATUS: Partial<Record<OrderStatus, { to: OrderStatus; label: 
 
 export const CANCELLABLE: OrderStatus[] = ["CONFIRMED", "PROCESSING", "READY_TO_SHIP"];
 
-export type OrderListQuery = { status?: OrderStatus | "ALL" | "ABANDONED"; q?: string; page: number };
+export type OrderListQuery = {
+  status?: OrderStatus | "ALL" | "ABANDONED";
+  q?: string;
+  page: number;
+  payment?: "COD" | "ONLINE";
+  period?: "today" | "7d" | "30d";
+};
 
-export async function listOrders({ status = "ALL", q, page }: OrderListQuery) {
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+/** Start of the period in UTC; "today" means today in India. */
+function periodStart(period: NonNullable<OrderListQuery["period"]>): Date {
+  const now = Date.now();
+  if (period === "7d") return new Date(now - 7 * 86_400_000);
+  if (period === "30d") return new Date(now - 30 * 86_400_000);
+  return new Date(Math.floor((now + IST_OFFSET_MS) / 86_400_000) * 86_400_000 - IST_OFFSET_MS);
+}
+
+export async function listOrders({ status = "ALL", q, page, payment, period }: OrderListQuery) {
   const where: Prisma.OrderWhereInput = {
+    ...(payment ? { paymentMethod: payment } : {}),
+    ...(period ? { createdAt: { gte: periodStart(period) } } : {}),
     ...(status === "ALL" ? PLACED_WHERE : status === "ABANDONED" ? { status: "PENDING_PAYMENT" } : { status }),
     ...(q
       ? {
@@ -152,6 +171,7 @@ export async function changeOrderStatus(orderId: string, to: OrderStatus, adminI
       }
       if (!reason?.trim()) throw new AppError("VALIDATION_ERROR", "Give a reason for cancelling.");
       await restock(tx, orderId, adminId);
+      await releaseCoupon(tx, orderId);
     } else if (NEXT_STATUS[order.status]?.to !== to) {
       throw new AppError("CONFLICT", `An order can't go from ${STATUS_LABEL[order.status]} to ${STATUS_LABEL[to]}.`);
     }

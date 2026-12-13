@@ -7,7 +7,6 @@ import { Badge, Card, OrderBadge, PageHeader, dateTime } from "@/components/admi
 import { OrderControls } from "@/components/admin/order-controls";
 import { formatInr } from "@/lib/money";
 import { CANCELLABLE, NEXT_STATUS, STATUS_LABEL, getOrderForAdmin } from "@/modules/admin/orders";
-import { readGiftPackSnapshot } from "@/modules/checkout/gift-pack";
 import { requireAdmin } from "@/server/authz";
 
 export const metadata = { title: "Order" };
@@ -31,7 +30,6 @@ async function Order({ params }: { params: PageProps<"/admin/orders/[id]">["para
   const a = (order.deliveryAddressSnapshot ?? {}) as Snapshot;
   const next = NEXT_STATUS[order.status] ?? null;
   const payment = order.paymentAttempts[0];
-  const gift = readGiftPackSnapshot(order.giftPackSnapshot);
 
   return (
     <>
@@ -72,7 +70,6 @@ async function Order({ params }: { params: PageProps<"/admin/orders/[id]">["para
               <Row label="Subtotal" value={formatInr(order.subtotalPaise)} />
               {order.discountPaise > 0 && <Row label="Discount" value={`− ${formatInr(order.discountPaise)}`} />}
               <Row label="Shipping" value={order.shippingPaise === 0 ? "Free" : formatInr(order.shippingPaise)} />
-              {order.giftPackPaise > 0 && <Row label="Gift pack" value={formatInr(order.giftPackPaise)} />}
               {order.codFeePaise > 0 && <Row label="COD fee" value={formatInr(order.codFeePaise)} />}
               {order.taxPaise > 0 && <Row label="Tax" value={formatInr(order.taxPaise)} />}
               <div className="flex justify-between border-t border-outline-variant pt-2 type-title-md">
@@ -82,36 +79,19 @@ async function Order({ params }: { params: PageProps<"/admin/orders/[id]">["para
             </dl>
           </Card>
 
-          {gift && (
-            <Card title="Gift pack: pack this order as a gift">
-              <ul className="flex flex-col gap-1.5 type-body-md">
-                {gift.items.map((item) => (
-                  <li key={item.group + item.id} className="flex justify-between gap-4">
-                    <span>
-                      <span className="text-on-surface-variant">{item.group}:</span> {item.label}{" "}
-                      <span className="font-semibold tabular-nums">× {item.quantity}</span>
-                    </span>
-                    <span className="tabular-nums">{item.linePaise === 0 ? "Free" : formatInr(item.linePaise)}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-3 type-body-md">
-                <span className="text-on-surface-variant">Message: </span>
-                {gift.message ? <q>{gift.message}</q> : <span className="text-on-surface-variant">none</span>}
-              </p>
-              {gift.note && (
-                <p className="mt-1 type-body-md">
-                  <span className="text-on-surface-variant">How to split across boxes: </span>
-                  {gift.note}
-                </p>
-              )}
-              {gift.hidePrices && <p className="mt-1 type-label-lg text-rose-900">Do not put prices or the invoice in the box.</p>}
-            </Card>
-          )}
-
           <Card title="Payment">
             {order.paymentMethod === "COD" ? (
-              <p className="type-body-md">Collect {formatInr(order.totalPaise)} in cash on delivery.</p>
+              <div className="flex flex-col gap-3">
+                <p className="type-body-md">
+                  Collect <strong>{formatInr(order.totalPaise - order.advancePaise)}</strong> in cash on delivery
+                  {order.advancePaise > 0 ? ` (${formatInr(order.advancePaise)} of ${formatInr(order.totalPaise)} was paid online as an advance).` : "."}
+                </p>
+                {order.paymentAttempts.map((p) => (
+                  <p key={p.id} className="type-label-sm text-on-surface-variant">
+                    Advance {formatInr(p.amountPaise)} · {p.status.toLowerCase()} · {p.providerPaymentId ?? p.providerOrderId ?? "—"}
+                  </p>
+                ))}
+              </div>
             ) : order.paymentAttempts.length === 0 ? (
               <p className="type-body-md text-on-surface-variant">No payment attempt recorded.</p>
             ) : (

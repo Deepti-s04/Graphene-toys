@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { Banknote, Check, Clock, CreditCard, Gift, MapPin, PackageCheck, XCircle } from "lucide-react";
+import { Banknote, Check, Clock, CreditCard, MapPin, PackageCheck, XCircle } from "lucide-react";
 
 import { AutoRefresh } from "@/components/checkout/auto-refresh";
 import { ActionToast, BagDrawer } from "@/components/storefront/bag-drawer";
@@ -12,7 +12,6 @@ import { StorefrontProvider } from "@/components/storefront/storefront-provider"
 import { prisma } from "@/lib/prisma";
 import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { giftItemLabel, readGiftPackSnapshot } from "@/modules/checkout/gift-pack";
 import { getSession } from "@/server/authz";
 
 export const metadata: Metadata = {
@@ -80,7 +79,9 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/checko
 
   const address = order.deliveryAddressSnapshot as AddressSnapshot;
   const captured = order.paymentAttempts.find((attempt) => attempt.status === "CAPTURED");
-  const paid = order.paymentMethod === "COD" ? null : captured;
+  const isCod = order.paymentMethod === "COD";
+  const dueOnDelivery = isCod ? order.totalPaise - order.advancePaise : 0;
+  const paid = isCod && order.advancePaise === 0 ? null : captured;
   const confirmed = !["PENDING_PAYMENT", "CANCELLED"].includes(order.status);
   const pending = order.status === "PENDING_PAYMENT";
   const refundDue = order.status === "CANCELLED" && Boolean(captured);
@@ -120,8 +121,8 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/checko
           </h1>
           <p className="max-w-xl type-body-lg text-pretty text-on-surface-variant">
             {confirmed
-              ? order.paymentMethod === "COD"
-                ? `Keep ${formatInr(order.totalPaise)} ready to pay when your toys arrive. We'll let you know when it ships.`
+              ? isCod
+                ? `Keep ${formatInr(dueOnDelivery)} ready to pay when your toys arrive. We'll let you know when it ships.`
                 : "We've received your payment. We'll let you know when your toys ship."
               : pending
                 ? "This usually takes a few seconds. This page updates by itself; no need to pay again."
@@ -148,12 +149,18 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/checko
         </InfoCard>
         <InfoCard icon={order.paymentMethod === "COD" ? Banknote : CreditCard} title="Payment">
           <p className="type-title-md text-on-surface">
-            {order.paymentMethod === "COD"
-              ? "Cash on Delivery"
+            {isCod
+              ? order.advancePaise > 0
+                ? `Cash on Delivery · ${formatInr(order.advancePaise)} paid`
+                : "Cash on Delivery"
               : `${METHOD_LABEL[paid?.method ?? ""] ?? "Online"}${paid ? " · Paid" : ""}`}
           </p>
           <p className="type-body-md text-on-surface-variant">
-            {order.paymentMethod === "COD" ? "Pay when your toys arrive." : paid ? "Processed securely by Razorpay." : "Awaiting confirmation from Razorpay."}
+            {isCod
+              ? order.advancePaise > 0
+                ? `${formatInr(dueOnDelivery)} to pay when your toys arrive.`
+                : "Pay when your toys arrive."
+              : paid ? "Processed securely by Razorpay." : "Awaiting confirmation from Razorpay."}
           </p>
         </InfoCard>
       </div>
@@ -179,16 +186,20 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/checko
         </ul>
         <dl className="flex flex-col gap-1.5 border-t border-outline-variant pt-gutter-sm type-body-md">
           <Row label="Items" value={formatInr(order.subtotalPaise)} />
-          {order.discountPaise > 0 && <Row label="Bulk discount" value={`− ${formatInr(order.discountPaise)}`} />}
+          {order.discountPaise > 0 && <Row label={`Coupon${order.couponCodeSnapshot ? ` (${order.couponCodeSnapshot})` : ""}`} value={`−${formatInr(order.discountPaise)}`} />}
           <Row label="Shipping" value={order.shippingPaise === 0 ? "Free" : formatInr(order.shippingPaise)} />
-          {order.giftPackPaise > 0 && <Row label="Gift pack" value={formatInr(order.giftPackPaise)} />}
           {order.codFeePaise > 0 && <Row label="Cash on Delivery fee" value={formatInr(order.codFeePaise)} />}
           <div className="flex items-baseline justify-between pt-1">
             <dt className="type-title-md text-on-surface">Total</dt>
             <dd className="type-headline-md text-on-surface tabular-nums">{formatInr(order.totalPaise)}</dd>
           </div>
+          {isCod && order.advancePaise > 0 && (
+            <>
+              <Row label="Paid online" value={formatInr(order.advancePaise)} />
+              <Row label="Pay on delivery" value={formatInr(dueOnDelivery)} />
+            </>
+          )}
         </dl>
-        <GiftPackNote snapshot={order.giftPackSnapshot} />
       </section>
 
       <div className="flex flex-col gap-gutter-sm sm:flex-row sm:justify-center">
@@ -226,24 +237,6 @@ function Row({ label, value }: { label: string; value: string }) {
     <div className="flex items-baseline justify-between">
       <dt className="text-on-surface-variant">{label}</dt>
       <dd className="text-on-surface tabular-nums">{value}</dd>
-    </div>
-  );
-}
-
-/** What goes into the gift pack (ADR-038), if one was chosen. */
-function GiftPackNote({ snapshot }: { snapshot: unknown }) {
-  const gift = readGiftPackSnapshot(snapshot);
-  if (!gift) return null;
-  return (
-    <div className="flex flex-col gap-1 rounded-md bg-surface-container-low p-gutter-sm">
-      <p className="flex items-center gap-2 type-label-lg text-on-surface">
-        <Gift className="size-4 text-primary" aria-hidden="true" />
-        Packed as a gift
-      </p>
-      <p className="type-label-sm text-on-surface-variant">{gift.items.map(giftItemLabel).join(" · ")}</p>
-      {gift.message && <p className="type-body-md text-on-surface">“{gift.message}”</p>}
-      {gift.note && <p className="type-label-sm text-on-surface-variant">Packing note: {gift.note}</p>}
-      {gift.hidePrices && <p className="type-label-sm text-on-surface-variant">No prices in the box.</p>}
     </div>
   );
 }

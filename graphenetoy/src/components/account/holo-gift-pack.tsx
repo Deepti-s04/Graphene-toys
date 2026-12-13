@@ -4,17 +4,17 @@ import { Check, Copy, RotateCcw } from "lucide-react";
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
+import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import type { WelcomeOffer } from "@/modules/coupons/types";
 
 // Welcome gift card on /account, sealed in a holographic cobalt card pack. Drag (laptop) or
 // swipe (phone) across the top strip to tear it open (or press "Open it"): the flap rips off,
 // the card slides out, the pack drops away and the holo card tilts and shines with the pointer.
 // "Pack it up again" plays it backwards: the pack rises back, the card slides in, the flap
 // flies back on, then a shine sweeps across, the pack squishes and a gold seal stamps on.
-// EXAMPLE ONLY: the 5% code is not applied at checkout yet (no coupons, TSE-DB-001 §12).
-
-export const WELCOME_CODE = "FIRST5";
-const WELCOME_PERCENT = 5;
+// The card shows the live welcome coupon from the database (ADR-040), so its code and value are
+// whatever the store owner has set, and it is usable at checkout.
 /** How far across the strip the tear must go before letting go opens the pack. */
 const OPEN_AT = 0.7;
 const TEETH = 18;
@@ -43,9 +43,9 @@ function Holo({ pointer, strength = 1 }: { pointer: Pointer; strength?: number }
     <>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 mix-blend-color-dodge"
+        className="pointer-events-none absolute inset-0 mix-blend-color-dodge dark:[--holo:0.5]"
         style={{
-          opacity: 0.55 * strength,
+          opacity: `calc(${0.55 * strength} * var(--holo, 1))`,
           backgroundImage:
             "linear-gradient(115deg, transparent 18%, rgb(255 80 200 / 0.7) 32%, rgb(80 230 255 / 0.7) 44%, rgb(255 240 90 / 0.65) 56%, rgb(90 255 150 / 0.6) 66%, transparent 82%)",
           backgroundSize: "260% 260%",
@@ -54,9 +54,9 @@ function Holo({ pointer, strength = 1 }: { pointer: Pointer; strength?: number }
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 mix-blend-overlay"
+        className="pointer-events-none absolute inset-0 mix-blend-overlay dark:[--holo:0.6]"
         style={{
-          opacity: 0.8 * strength,
+          opacity: `calc(${0.8 * strength} * var(--holo, 1))`,
           backgroundImage: `radial-gradient(circle at ${pointer.x * 100}% ${pointer.y * 100}%, rgb(255 255 255 / 0.75), transparent 48%)`,
         }}
       />
@@ -95,14 +95,16 @@ function StarMascot({ className }: { className?: string }) {
   );
 }
 
-const PACK_BG = "bg-linear-to-br from-blue-500 via-blue-700 to-indigo-900";
+// Dark mode mirrors the Tailwind palette (blue-700/900 turn pale, ADR-039), so the dark pack uses
+// fixed navy colours instead of palette shades. Same for the card and seal below.
+const PACK_BG = "bg-linear-to-br from-blue-500 via-blue-700 to-indigo-900 dark:from-[#1d3a96] dark:via-[#14297a] dark:to-[#0a1450]";
 
 /** Reseal timeline (seconds): pack back up, card in, flap on, then the seal. */
 const SEAL = { packUp: 0.55, cardIn: 1.15, flapOn: 0.85, stamp: 1.4, done: 2.05 };
 
 type Phase = "sealed" | "opened" | "sealing";
 
-export function HoloGiftPack({ firstName }: { firstName: string }) {
+export function HoloGiftPack({ firstName, offer }: { firstName: string; offer: WelcomeOffer }) {
   const reduceMotion = useReducedMotion();
   const [phase, setPhase] = useState<Phase>("sealed");
   /** Packed up again at least once: shows the gold seal sticker on the strip. */
@@ -136,7 +138,7 @@ export function HoloGiftPack({ firstName }: { firstName: string }) {
   }
 
   function copyCode() {
-    void navigator.clipboard?.writeText(WELCOME_CODE).then(() => {
+    void navigator.clipboard?.writeText(offer.code).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     });
@@ -182,7 +184,7 @@ export function HoloGiftPack({ firstName }: { firstName: string }) {
                   : { duration: dur(1.25), times: [0, 0.42, 1], ease: [0.2, 0, 0, 1] }
               }
             >
-              <GiftCard pointer={pointer} firstName={firstName} />
+              <GiftCard pointer={pointer} firstName={firstName} offer={offer} />
             </motion.div>
 
             {/* Pack body: drops away once the card is out. */}
@@ -277,7 +279,7 @@ export function HoloGiftPack({ firstName }: { firstName: string }) {
                     initial={reduceMotion ? false : { scale: 2.4, opacity: 0, rotate: -40 }}
                     animate={{ scale: 1, opacity: 1, rotate: -12 }}
                     transition={{ delay: dur(SEAL.stamp), type: "spring", stiffness: 520, damping: 16 }}
-                    className="absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border-2 border-amber-200 bg-linear-to-br from-amber-300 via-amber-400 to-amber-600 font-headline text-label-sm text-amber-950 shadow-[0_2px_6px_rgb(0_0_0/0.35)]"
+                    className="absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border-2 border-amber-200 bg-linear-to-br from-amber-300 via-amber-400 to-amber-600 font-headline text-label-sm text-amber-950 dark:border-[#fde68a] dark:from-[#fcd34d] dark:via-[#fbbf24] dark:to-[#d97706] dark:text-[#451a03] shadow-[0_2px_6px_rgb(0_0_0/0.35)]"
                   >
                     ★
                   </motion.span>
@@ -311,7 +313,7 @@ export function HoloGiftPack({ firstName }: { firstName: string }) {
             className="inline-flex items-center gap-2 rounded-full bg-light-primary px-4 py-2 font-body text-label-lg text-light-on-primary shadow-sm transition-[background-color,translate] duration-200 hover:-translate-y-0.5 hover:bg-light-primary-container"
           >
             {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
-            {copied ? "Copied" : `Copy code ${WELCOME_CODE}`}
+            {copied ? "Copied" : `Copy code ${offer.code}`}
           </button>
           <button
             type="button"
@@ -335,7 +337,7 @@ export function HoloGiftPack({ firstName }: { firstName: string }) {
       )}
       <p className="text-center font-body text-label-sm text-light-on-surface-variant" aria-live="polite">
         {opened
-          ? `Example welcome card: ${WELCOME_PERCENT}% off a first order. Codes can't be used at checkout yet.`
+          ? `${offerSummary(offer)} Apply ${offer.code} in your bag at checkout.`
           : resealed
             ? "Sealed again. Swipe or drag across the top to open it."
             : "A welcome gift is waiting for you."}
@@ -344,9 +346,21 @@ export function HoloGiftPack({ firstName }: { firstName: string }) {
   );
 }
 
-function GiftCard({ pointer, firstName }: { pointer: Pointer; firstName: string }) {
+/** "Up to ₹250 off, on orders of ₹799 and above. Valid until 31 Dec." */
+function offerSummary(offer: WelcomeOffer): string {
+  const parts: string[] = [];
+  if (offer.type === "PERCENT" && offer.maxDiscountPaise) parts.push(`Up to ${formatInr(offer.maxDiscountPaise)} off`);
+  if (offer.minSubtotalPaise > 0) parts.push(`on orders of ${formatInr(offer.minSubtotalPaise)} and above`);
+  if (offer.expiresAt) {
+    parts.push(`valid until ${new Date(offer.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`);
+  }
+  const text = parts.join(", ");
+  return text ? `${text.charAt(0).toUpperCase()}${text.slice(1)}.` : "For your first order.";
+}
+
+function GiftCard({ pointer, firstName, offer }: { pointer: Pointer; firstName: string; offer: WelcomeOffer }) {
   return (
-    <div className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-lg border-2 border-white/70 bg-linear-to-br from-indigo-700 via-blue-600 to-sky-400 p-3.5 text-white shadow-[0_18px_40px_-12px_rgb(30_40_120/0.6)]">
+    <div className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-lg border-2 border-white/70 bg-linear-to-br from-indigo-700 via-blue-600 to-sky-400 dark:from-[#4338ca] dark:via-[#2563eb] dark:to-[#38bdf8] p-3.5 text-white shadow-[0_18px_40px_-12px_rgb(30_40_120/0.6)]">
       <Holo pointer={pointer} strength={1.2} />
       <div className="relative flex items-start justify-between">
         <p className="font-headline text-label-sm tracking-[0.18em] uppercase">Graphene Toys</p>
@@ -355,13 +369,13 @@ function GiftCard({ pointer, firstName }: { pointer: Pointer; firstName: string 
       <div className="relative">
         <p className="font-body text-label-sm opacity-90">Welcome gift for {firstName}</p>
         <p className="font-headline text-[3.25rem] leading-none font-extrabold drop-shadow-[0_3px_0_rgb(30_40_120/0.45)]">
-          {WELCOME_PERCENT}%
+          {offer.type === "PERCENT" ? `${offer.value}%` : formatInr(offer.value)}
         </p>
         <p className="font-headline text-title-lg leading-tight">off your first order</p>
       </div>
       <div className="relative flex items-center justify-between rounded-md bg-white/20 px-2.5 py-1.5 backdrop-blur-sm">
         <span className="font-body text-label-sm opacity-90">Code</span>
-        <span className="font-headline text-title-md tracking-[0.2em]">{WELCOME_CODE}</span>
+        <span className="font-headline text-title-md tracking-[0.2em]">{offer.code}</span>
       </div>
     </div>
   );
@@ -374,7 +388,7 @@ function Confetti() {
       angle: (i / 26) * Math.PI * 2 + Math.random() * 0.3,
       distance: 110 + Math.random() * 90,
       size: 5 + Math.random() * 5,
-      colour: ["bg-amber-300", "bg-pink-400", "bg-sky-300", "bg-emerald-300", "bg-white"][i % 5],
+      colour: ["#fcd34d", "#f472b6", "#7dd3fc", "#6ee7b7", "#ffffff"][i % 5],
     })),
   );
   return (
@@ -382,8 +396,8 @@ function Confetti() {
       {bits.map((bit, i) => (
         <motion.span
           key={i}
-          className={cn("absolute rounded-full", bit.colour)}
-          style={{ width: bit.size, height: bit.size }}
+          className="absolute rounded-full"
+          style={{ width: bit.size, height: bit.size, backgroundColor: bit.colour }}
           initial={{ x: 0, y: 0, opacity: 0, scale: 0.4 }}
           animate={{
             x: Math.cos(bit.angle) * bit.distance,

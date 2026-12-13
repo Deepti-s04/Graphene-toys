@@ -77,12 +77,12 @@ export type OrderEmailData = {
   name: string | null | undefined;
   items: { name: string; variant: string | null; quantity: number; lineTotalPaise: number }[];
   subtotalPaise: number;
-  /** Bulk discount (ADR-035); 0 when none. */
-  discountPaise: number;
   shippingPaise: number;
   codFeePaise: number;
-  /** Gift packing (ADR-038): price and what's in it; null when not a gift. */
-  giftPack: { paise: number; items: string[]; message: string } | null;
+  /** Coupon discount taken off the items. */
+  discountPaise: number;
+  /** COD: the part already paid online. */
+  advancePaise: number;
   totalPaise: number;
   /** COD: the shopper pays on delivery. Online: already paid. */
   paymentMethod: "COD" | "ONLINE";
@@ -102,7 +102,9 @@ export function orderConfirmedTemplate(order: OrderEmailData): RenderedEmail {
 
   const payLine =
     order.paymentMethod === "COD"
-      ? `Cash on Delivery. Please keep ${formatInr(order.totalPaise)} ready when your toys arrive.`
+      ? order.advancePaise > 0
+        ? `Cash on Delivery. You paid ${formatInr(order.advancePaise)} online. Please keep ${formatInr(order.totalPaise - order.advancePaise)} ready when your toys arrive.`
+        : `Cash on Delivery. Please keep ${formatInr(order.totalPaise)} ready when your toys arrive.`
       : `Paid online${order.paidWith ? ` with ${order.paidWith}` : ""}. Thank you!`;
 
   const itemRows = order.items
@@ -123,19 +125,14 @@ export function orderConfirmedTemplate(order: OrderEmailData): RenderedEmail {
 
   const totals = [
     totalRow("Items", formatInr(order.subtotalPaise)),
-    order.discountPaise > 0 ? totalRow("Bulk discount", `− ${formatInr(order.discountPaise)}`) : "",
+    order.discountPaise > 0 ? totalRow("Coupon discount", `−${formatInr(order.discountPaise)}`) : "",
     totalRow("Shipping", order.shippingPaise === 0 ? "Free" : formatInr(order.shippingPaise)),
-    order.giftPack ? totalRow("Gift pack", formatInr(order.giftPack.paise)) : "",
     order.codFeePaise > 0 ? totalRow("Cash on Delivery fee", formatInr(order.codFeePaise)) : "",
     totalRow("Total", formatInr(order.totalPaise), true),
+    order.paymentMethod === "COD" && order.advancePaise > 0
+      ? totalRow("Paid online now", formatInr(order.advancePaise)) + totalRow("Pay on delivery", formatInr(order.totalPaise - order.advancePaise), true)
+      : "",
   ].join("");
-
-  const giftHtml = order.giftPack
-    ? `<p style="margin:0 0 4px;font-weight:600;">Packed as a gift</p>
-        <p style="margin:0 0 16px;">${escapeHtml(order.giftPack.items.join(" · "))}${
-          order.giftPack.message ? `<br><span style="${muted}">Message: “${escapeHtml(order.giftPack.message)}”</span>` : ""
-        }</p>`
-    : "";
 
   const addressHtml = [order.address.fullName, ...order.address.lines, `Phone: +91 ${order.address.phone}`]
     .map((line) => escapeHtml(line))
@@ -150,7 +147,7 @@ export function orderConfirmedTemplate(order: OrderEmailData): RenderedEmail {
         <p style="margin:0 0 16px;">Thank you for your order. We're getting your toys ready. Your order number is <strong>${escapeHtml(order.orderNumber)}</strong>.</p>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 4px;">${itemRows}</table>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 20px;">${totals}</table>
-        ${giftHtml}<p style="margin:0 0 4px;font-weight:600;">Payment</p>
+        <p style="margin:0 0 4px;font-weight:600;">Payment</p>
         <p style="margin:0 0 16px;">${escapeHtml(payLine)}</p>
         <p style="margin:0 0 4px;font-weight:600;">Delivering to</p>
         <p style="margin:0;">${addressHtml}</p>`,
@@ -167,12 +164,13 @@ export function orderConfirmedTemplate(order: OrderEmailData): RenderedEmail {
       ),
       "",
       `Items: ${formatInr(order.subtotalPaise)}`,
-      ...(order.discountPaise > 0 ? [`Bulk discount: − ${formatInr(order.discountPaise)}`] : []),
+      ...(order.discountPaise > 0 ? [`Coupon discount: −${formatInr(order.discountPaise)}`] : []),
       `Shipping: ${order.shippingPaise === 0 ? "Free" : formatInr(order.shippingPaise)}`,
-      ...(order.giftPack ? [`Gift pack: ${formatInr(order.giftPack.paise)} (${order.giftPack.items.join(", ")})`] : []),
-      ...(order.giftPack?.message ? [`Gift message: “${order.giftPack.message}”`] : []),
       ...(order.codFeePaise > 0 ? [`Cash on Delivery fee: ${formatInr(order.codFeePaise)}`] : []),
       `Total: ${formatInr(order.totalPaise)}`,
+      ...(order.paymentMethod === "COD" && order.advancePaise > 0
+        ? [`Paid online now: ${formatInr(order.advancePaise)}`, `Pay on delivery: ${formatInr(order.totalPaise - order.advancePaise)}`]
+        : []),
       "",
       `Payment: ${payLine}`,
       "",

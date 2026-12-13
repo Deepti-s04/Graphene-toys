@@ -7,6 +7,8 @@ import { formatInr } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 import { getOwnedAddress } from "@/modules/addresses/service";
 import { LISTABLE_PRODUCT } from "@/modules/catalog/service";
+import { normalizeCouponCode } from "@/modules/coupons/rules";
+import { previewCoupon, redeemCoupon, releaseCoupon } from "@/modules/coupons/service";
 import { AppError, notFound } from "@/server/api/errors";
 import { inngest } from "@/server/inngest/client";
 import { ORDER_CONFIRMED } from "@/server/inngest/events";
@@ -20,7 +22,6 @@ import {
 } from "@/server/providers/razorpay";
 
 import { COD_MAX_ORDER_PAISE, RAZORPAY_METHOD, RESERVATION_MINUTES, type PaymentChoice } from "./constants";
-import { giftPackSnapshot } from "./gift-pack";
 import { priceOrder } from "./pricing";
 import type { PlaceOrderInput, VerifyPaymentInput } from "./schemas";
 import type { PlaceOrderResult, VerifyPaymentResult } from "./types";
@@ -62,7 +63,7 @@ function newOrderNumber(): string {
 /** Same attempt key + same request → same order. A changed bag, address or method → a new one. */
 function idempotencyKeyFor(input: PlaceOrderInput, items: Map<string, number>): string {
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify([[...items].sort(), input.addressId, input.payment, input.giftPack]))
+    .update(JSON.stringify([[...items].sort(), input.addressId, input.payment, input.couponCode ? normalizeCouponCode(input.couponCode) : null]))
     .digest("hex")
     .slice(0, 24);
   return `${input.attemptKey}:${fingerprint}`;
@@ -195,8 +196,16 @@ export async function placeOrder(customer: Customer, input: PlaceOrderInput): Pr
     quantity: items.get(variant.id)!,
     unitPricePaise: variant.sellingPricePaise,
   }));
-  const giftPack = input.giftPack ? giftPackSnapshot(input.giftPack) : null;
-  const totals = priceOrder(lines, input.payment, giftPack?.totalPaise ?? 0);
+  const subtotalPaise = lines.reduce((sum, line) => sum + line.unitPricePaise * line.quantity, 0);
+  const coupon = input.couponCode ? await previewCoupon(customer.id, input.couponCode, subtotalPaise) : null;
+  // COD takes a 10% online advance (ADR-042). Without Razorpay that's impossible: only local
+  // development may then place a plain COD order, so the flow can be tried without keys.
+  const codAdvance = isRazorpayConfigured();
+  if (method === "COD" && !codAdvance && process.env.NODE_ENV === "production") {
+    throw new AppError("SERVICE_UNAVAILABLE", "Cash on Delivery needs an online advance, which isn't available right now. Please try again later.");
+  }
+  const totals = priceOrder(lines, input.payment, coupon?.discountPaise ?? 0, codAdvance);
+  const codNeedsAdvance = method === "COD" && totals.advancePaise > 0;
   if (method === "COD" && !totals.codAllowed) {
     throw new AppError("VALIDATION_ERROR", `Cash on Delivery is available on orders up to ${formatInr(COD_MAX_ORDER_PAISE)}.`);
   }
@@ -229,10 +238,10 @@ export async function placeOrder(customer: Customer, input: PlaceOrderInput): Pr
           paymentMethod: method,
           subtotalPaise: totals.subtotalPaise,
           discountPaise: totals.discountPaise,
+          couponCodeSnapshot: coupon?.code ?? null,
           shippingPaise: totals.shippingPaise,
           codFeePaise: totals.codFeePaise,
-          giftPackPaise: totals.giftPackPaise,
-          giftPackSnapshot: giftPack ?? Prisma.DbNull,
+          advancePaise: totals.advancePaise,
           taxPaise: totals.taxPaise,
           totalPaise: totals.totalPaise,
           deliveryAddressSnapshot,
@@ -254,6 +263,16 @@ export async function placeOrder(customer: Customer, input: PlaceOrderInput): Pr
         },
       });
 
+      if (coupon) {
+        await redeemCoupon(tx, {
+          userId: customer.id,
+          orderId: order.id,
+          code: coupon.code,
+          subtotalPaise: totals.subtotalPaise,
+          expectedDiscountPaise: coupon.discountPaise,
+        });
+      }
+
       for (const { variant, quantity } of lines) {
         if (!(await reserveStock(tx, variant.id, quantity))) {
           throw new AppError(
@@ -266,7 +285,7 @@ export async function placeOrder(customer: Customer, input: PlaceOrderInput): Pr
         data: lines.map(({ variant, quantity }) => ({ orderId: order.id, variantId: variant.id, quantity, expiresAt })),
       });
 
-      if (method === "COD") {
+      if (method === "COD" && !codNeedsAdvance) {
         await commitReservations(tx, order.id, "order.cod");
         await confirmOrder(tx, order.id, orderNumber);
       }
@@ -284,7 +303,7 @@ export async function placeOrder(customer: Customer, input: PlaceOrderInput): Pr
     throw error;
   }
 
-  if (method === "COD") {
+  if (method === "COD" && !codNeedsAdvance) {
     await announceOrderConfirmed(orderId);
     return { kind: "confirmed", orderNumber };
   }
@@ -315,15 +334,17 @@ async function startOnlinePayment(customer: Customer, orderId: string, payment: 
     include: { paymentAttempts: { orderBy: { createdAt: "desc" } } },
   });
   const address = order.deliveryAddressSnapshot as { fullName: string; phone: string };
+  // A COD order only pays its advance online; everything else pays the full total.
+  const chargePaise = order.advancePaise > 0 ? order.advancePaise : order.totalPaise;
   const reusable = order.paymentAttempts.find(
-    (attempt) => attempt.providerOrderId && attempt.amountPaise === order.totalPaise && attempt.status !== "CAPTURED",
+    (attempt) => attempt.providerOrderId && attempt.amountPaise === chargePaise && attempt.status !== "CAPTURED",
   );
 
   let providerOrderId = reusable?.providerOrderId ?? null;
   if (!providerOrderId) {
     try {
       const created = await createRazorpayOrder({
-        amountPaise: order.totalPaise,
+        amountPaise: chargePaise,
         receipt: order.orderNumber,
         notes: { orderId: order.id, orderNumber: order.orderNumber },
       });
@@ -335,12 +356,13 @@ async function startOnlinePayment(customer: Customer, orderId: string, payment: 
         const locked = await lockOrder(tx, order.id);
         if (locked.status !== "PENDING_PAYMENT") return;
         await releaseReservations(tx, order.id);
+        await releaseCoupon(tx, order.id);
         await tx.order.update({ where: { id: order.id }, data: { status: "CANCELLED" } });
       });
       throw new AppError("SERVICE_UNAVAILABLE", "We couldn't start the payment. Nothing was charged. Please try again.");
     }
     await prisma.paymentAttempt.create({
-      data: { orderId: order.id, providerOrderId, amountPaise: order.totalPaise, currency: order.currency },
+      data: { orderId: order.id, providerOrderId, amountPaise: chargePaise, currency: order.currency },
     });
   }
 
@@ -351,7 +373,7 @@ async function startOnlinePayment(customer: Customer, orderId: string, payment: 
     razorpay: {
       keyId: razorpayKeyId(),
       orderId: providerOrderId,
-      amountPaise: order.totalPaise,
+      amountPaise: chargePaise,
       currency: "INR",
       method,
       prefill: {
@@ -493,6 +515,7 @@ async function captureStock(tx: Tx, order: Awaited<ReturnType<typeof lockOrder>>
   const sellable = new Map(rows.map((row) => [row.variantId, row.sellable]));
   const enough = order.items.every((item) => (sellable.get(item.variantId) ?? 0) >= item.quantity);
   if (!enough) {
+    await releaseCoupon(tx, order.id);
     await tx.order.update({ where: { id: order.id }, data: { status: "CANCELLED" } });
     await tx.auditLog.create({
       data: {
@@ -548,6 +571,7 @@ export async function releaseExpiredReservations(
       if (order.status !== "PENDING_PAYMENT") return false;
       if (order.paymentAttempts.some((a) => a.status === "AUTHORIZED" || a.status === "CAPTURED")) return false;
       await releaseReservations(tx, orderId);
+      await releaseCoupon(tx, orderId);
       await tx.order.update({ where: { id: orderId }, data: { status: "CANCELLED" } });
       return true;
     });

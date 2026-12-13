@@ -2,9 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { ImagePlus, LoaderCircle, Plus, Trash2 } from "lucide-react";
 
-import { saveProductAction } from "@/app/admin/actions";
+import { saveProductAction, signImageUploadAction } from "@/app/admin/actions";
 
 import { Card, buttonClass, fieldClass } from "./ui";
 
@@ -25,7 +25,7 @@ export type ProductFormValues = {
   safetyNotes: string[];
   specifications: { label: string; value: string }[];
   variants: { id?: string; sku: string; name: string; mrp: string; price: string; isActive: boolean; stock: number }[];
-  images: { id?: string; url: string; alt: string }[];
+  images: { id?: string; url: string; alt: string; publicId?: string; width?: number; height?: number }[];
 };
 
 export const EMPTY_PRODUCT: ProductFormValues = {
@@ -85,6 +85,52 @@ export function ProductForm({ initial, categories, brands }: { initial: ProductF
   const setImage = (i: number, patch: Partial<ProductFormValues["images"][number]>) =>
     set("images", v.images.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const err = (path: string) => fields[path]?.[0];
+
+  // Photos go from the browser straight to Cloudinary with a signature from our server.
+  const [uploading, setUploading] = useState(0);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  async function uploadFiles(files: File[]) {
+    setUploadError(null);
+    const added: ProductFormValues["images"] = [];
+    for (const file of files) {
+      if (!/^image\/(jpeg|png|webp|avif)$/.test(file.type)) {
+        setUploadError(`${file.name}: use a JPG, PNG, WebP or AVIF photo.`);
+        continue;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        setUploadError(`${file.name} is over 10 MB. Resize it and try again.`);
+        continue;
+      }
+      setUploading((n) => n + 1);
+      try {
+        const signed = await signImageUploadAction();
+        if (!signed.ok) {
+          setUploadError(signed.message);
+          break;
+        }
+        const form = new FormData();
+        form.set("file", file);
+        form.set("api_key", signed.data.apiKey);
+        form.set("timestamp", String(signed.data.timestamp));
+        form.set("folder", signed.data.folder);
+        form.set("allowed_formats", signed.data.allowedFormats);
+        form.set("signature", signed.data.signature);
+        const response = await fetch(signed.data.uploadUrl, { method: "POST", body: form });
+        const body = (await response.json()) as { secure_url?: string; public_id?: string; width?: number; height?: number; error?: { message?: string } };
+        if (!response.ok || !body.secure_url || !body.public_id) {
+          setUploadError(`${file.name}: ${body.error?.message ?? "the upload failed."}`);
+          continue;
+        }
+        added.push({ url: body.secure_url, alt: "", publicId: body.public_id, width: body.width, height: body.height });
+      } catch {
+        setUploadError(`${file.name}: couldn't reach the photo host. Check your connection.`);
+      } finally {
+        setUploading((n) => n - 1);
+      }
+    }
+    if (added.length) setV((p) => ({ ...p, images: [...p.images, ...added].slice(0, 12) }));
+    if (added.length) setSaved(false);
+  }
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -256,7 +302,25 @@ export function ProductForm({ initial, categories, brands }: { initial: ProductF
           </button>
         }
       >
-        <p className="mb-4 type-label-sm text-on-surface-variant">Paste a link to each photo (https://… or /images/…). The first one is the main photo. Upload to our image host is coming; until then host the photo and paste its link.</p>
+        <label className="mb-3 flex cursor-pointer flex-col items-center gap-1 rounded-md border border-dashed border-outline-variant bg-surface-container-low px-4 py-6 text-center">
+          {uploading > 0 ? <LoaderCircle className="size-6 animate-spin text-primary" aria-hidden="true" /> : <ImagePlus className="size-6 text-primary" aria-hidden="true" />}
+          <span className="type-label-lg text-on-surface">{uploading > 0 ? "Uploading…" : "Choose photos to upload"}</span>
+          <span className="type-label-sm text-on-surface-variant">JPG, PNG, WebP or AVIF, up to 10 MB each. The first photo is the main one.</span>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/avif"
+            multiple
+            className="sr-only"
+            disabled={uploading > 0}
+            onChange={(event) => {
+              const files = Array.from(event.target.files ?? []);
+              event.target.value = "";
+              if (files.length) void uploadFiles(files);
+            }}
+          />
+        </label>
+        {uploadError && <p role="alert" className="mb-3 type-label-sm text-rose-900">{uploadError}</p>}
+        <p className="mb-4 type-label-sm text-on-surface-variant">You can also paste a link (https://… or /images/…) with “Add photo”.</p>
         {v.images.length === 0 ? (
           <p className="type-body-md text-on-surface-variant">No photos yet.</p>
         ) : (

@@ -7,7 +7,7 @@ import { Banknote, Check, CreditCard, Landmark, MapPin, Pencil, Plus, ShieldChec
 import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import type { AddressDto } from "@/modules/addresses/types";
-import { COD_FEE_PAISE, COD_MAX_ORDER_PAISE, type PaymentChoice } from "@/modules/checkout/constants";
+import { COD_ADVANCE_PERCENT, COD_FEE_PAISE, COD_MAX_ORDER_PAISE, type PaymentChoice } from "@/modules/checkout/constants";
 
 // Step sections of /checkout: delivery address and payment method.
 
@@ -221,7 +221,7 @@ const PAYMENT_OPTIONS: {
   {
     value: "COD",
     label: "Cash on Delivery",
-    detail: `Pay in cash when the toys arrive · ${formatInr(COD_FEE_PAISE)} fee`,
+    detail: `Pay ${COD_ADVANCE_PERCENT}% online now, the rest in cash on delivery · ${formatInr(COD_FEE_PAISE)} fee`,
     icon: Banknote,
   },
 ];
