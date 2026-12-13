@@ -24,6 +24,7 @@ import { checkBag, type CheckBagResult } from "@/app/(store)/checkout/actions";
 import { placeOrderAction, verifyPaymentAction } from "@/app/(store)/checkout/order-actions";
 import { AddressDialog } from "@/components/checkout/address-form";
 import { AddressSection, PaymentSection } from "@/components/checkout/checkout-sections";
+import { GiftPackSection } from "@/components/checkout/gift-pack-section";
 import { loadRazorpay, openRazorpay } from "@/components/checkout/razorpay";
 import { useStorefront, type BagItem } from "@/components/storefront/storefront-provider";
 import { formatInr } from "@/lib/money";
@@ -32,6 +33,7 @@ import { MAX_LINE_QTY } from "@/modules/catalog/constants";
 import type { BagVariantDto } from "@/modules/catalog/types";
 import type { AddressDto } from "@/modules/addresses/types";
 import { FREE_SHIPPING_THRESHOLD_PAISE as FREE_SHIPPING_PAISE, RESERVATION_MINUTES, type PaymentChoice } from "@/modules/checkout/constants";
+import { giftBoxCount, giftPackPaise, toGiftPackInput, type GiftPackDraft } from "@/modules/checkout/gift-pack";
 import { priceOrder } from "@/modules/checkout/pricing";
 import { nextTierAfter } from "@/modules/gifting/bulk";
 
@@ -82,6 +84,7 @@ export function CheckoutReview({
   const [dialog, setDialog] = useState<{ address?: AddressDto } | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [placeError, setPlaceError] = useState<string | null>(null);
+  const [giftPack, setGiftPack] = useState<GiftPackDraft | null>(null);
   // Same key for retries of the same checkout, so the server returns the same order.
   const attemptKey = useRef<string | null>(null);
 
@@ -171,10 +174,13 @@ export function CheckoutReview({
   const blocked = rows.filter((row) => row.kind === "unavailable" || row.kind === "sample").length;
 
   // Display only; the server prices the order again with the same function.
-  const draft = priceOrder(buyable.map((row) => ({ unitPricePaise: row.live.price.pricePaise, quantity: row.qty })), null);
+  const giftInput = giftPack ? toGiftPackInput(giftPack) : null;
+  const giftPaise = giftInput ? giftPackPaise(giftInput.items) : 0;
+  const giftMissingBox = giftInput !== null && giftBoxCount(giftInput.items) === 0;
+  const draft = priceOrder(buyable.map((row) => ({ unitPricePaise: row.live.price.pricePaise, quantity: row.qty })), null, giftPaise);
   const chosen: PaymentChoice | null =
     payment === "COD" ? (draft.codAllowed ? "COD" : null) : onlinePaymentEnabled ? payment : null;
-  const totals = priceOrder(buyable.map((row) => ({ unitPricePaise: row.live.price.pricePaise, quantity: row.qty })), chosen);
+  const totals = priceOrder(buyable.map((row) => ({ unitPricePaise: row.live.price.pricePaise, quantity: row.qty })), chosen, giftPaise);
   const subtotal = totals.subtotalPaise;
   const savings = mrpTotal - subtotal;
   // Bulk orders (10+ toys) ship free, so they need nothing more.
@@ -197,7 +203,9 @@ export function CheckoutReview({
               ? "Remove the items that can't be ordered to continue."
               : buyable.length === 0
                 ? "Your bag has nothing that can be ordered."
-                : null;
+                : giftMissingBox
+                  ? "Add at least one gift box, or switch gift packing off."
+                  : null;
 
   function finish(orderNumber: string, items: { variantId: string; quantity: number }[]) {
     setPhase("done");
@@ -212,7 +220,7 @@ export function CheckoutReview({
     attemptKey.current ??= crypto.randomUUID();
     const items = buyable.map((row) => ({ variantId: row.id, quantity: row.qty }));
 
-    const result = await placeOrderAction({ items, addressId, payment: chosen, attemptKey: attemptKey.current });
+    const result = await placeOrderAction({ items, addressId, payment: chosen, giftPack: giftInput, attemptKey: attemptKey.current });
     if (!result.ok) {
       if (result.code === "CONFLICT") attemptKey.current = null; // timed out or stock changed: start fresh
       setPhase("idle");
@@ -367,6 +375,7 @@ export function CheckoutReview({
           ))}
         </ul>
       </section>
+      {buyable.length > 0 && <GiftPackSection value={giftPack} onChange={setGiftPack} />}
       </div>
 
       {dialog && account && (
@@ -435,7 +444,7 @@ export function CheckoutReview({
               valueClassName={totals.shippingPaise === 0 ? "text-tertiary font-semibold" : undefined}
             />
             {totals.codFeePaise > 0 && <SummaryRow label="Cash on Delivery fee" value={formatInr(totals.codFeePaise)} />}
-            <SummaryRow label="Gift-ready box" value="Free" valueClassName="text-tertiary font-semibold" />
+            {totals.giftPackPaise > 0 && <SummaryRow label="Gift pack" value={formatInr(totals.giftPackPaise)} />}
           </dl>
 
           <div className="flex items-baseline justify-between border-t border-outline-variant pt-gutter-md">
@@ -476,7 +485,7 @@ export function CheckoutReview({
 
         <ul className="grid grid-cols-2 gap-2">
           {[
-            { icon: Gift, label: "Ships in a gift-ready box" },
+            { icon: Gift, label: giftPack ? "Packed as a gift" : "Gift packing available" },
             { icon: Check, label: "Prices checked live" },
           ].map(({ icon: Icon, label }) => (
             <li

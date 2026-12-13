@@ -95,6 +95,8 @@ _Last updated: 2026-12-08_
 - Done: Admin area at `/admin` (ADR-019): dashboard, orders, inventory, products, reviews. One admin role.
 - Done: Kids' play profiles on `/account` (ADR-028): name + date of birth, age worked out on every visit, two cards per row, gender (migration `017_kid_gender`, ADR-029). Migration `016_kid_profiles`.
 - Done: Header search with suggestions and fuzzy name/type matching (ADR-032). Migration `018_fuzzy_search` (pg_trgm).
+- Done: Gift packing at checkout (ADR-038): box, carry bag, filler, chocolates, stickers, extras, message. Migration `019_gift_pack`. Prices are placeholders.
+- Done: Dark theme (ADR-039): Light / Dark / Match my device on My account, saved on the device.
 - Not started: Live Neon DB provisioning, Docker Compose, CI, 2Factor SMS wiring, `/terms` and `/privacy` pages.
 
 ## Next Steps (M1 — Foundation)
@@ -132,7 +134,7 @@ Exit criteria (RFC §16.2): local one-command setup; migrations run; CI green.
 - [ ] Refund flow for `payment.captured_without_stock` audit entries (paid after the hold expired and sold out).
 - [ ] Address book on `/account` (edit/delete/default); COD cancellation before shipping (policy says allowed).
 - [ ] Favourites saved to the account (wishlist table, TSE-DB-001 §12) and a "Saved toys" view; today they live on the device.
-- [ ] Ratings on `/shop` cards (average + count from `Review`).
+- [x] Ratings on `/shop` cards (average + count from `Review`).
 - [ ] Admin: category and brand CRUD (products/variants are done), refunds, shipments (Delhivery), customers list.
 - [ ] Image upload via Cloudinary adapter (admin product form takes image links until then).
 - [ ] Search at scale: stored `searchVector` column (trigger-maintained) + GIN index, once
@@ -938,6 +940,16 @@ Template:
 - **2026-12-12, `/bestsellers` on phones (owner request, ADR-021/033):** below `lg` (1024px) the falling-cards
   scene is not mounted (and "Drop them again" is hidden); the header menu's podium (`BestsellerPodium`: steps rise,
   toys pop up 3rd → 2nd → 1st, crown and confetti) shows instead. Laptops unchanged. The chart below is the same.
+- **2026-12-12, hydration fix:** snow and the band's twinkles render only in the browser after hydration
+  (`AfterHydration`, `christmas/after-hydration.tsx`); `rand()` is an integer hash. Server HTML has no snow, so it
+  can never mismatch. Decorative and `aria-hidden`, so nothing is lost for SEO or screen readers.
+- **2026-12-12, shop cards (owner request, ADR-014/034):** `ShopProductCard` (`/shop`, `/new-arrivals`, checkout extras,
+  "more like this") now looks like the Curated toys card: rounded card, photo with a favourites heart
+  (`card-favourite-button.tsx`, saved under the product id with its details, same as the product page heart), age +
+  rating, name, description, price beside a compact Add / Options / stepper (`AddToCartButton compact`; full width
+  under the price on phones), then Buy on Amazon. `listProducts` adds `rating` (published reviews: average to one
+  decimal + count, one grouped query per page); cards without reviews show the brand. Resolves the M2 item
+  "Ratings on `/shop` cards".
 
 ### ADR-037 — Welcome gift pack: reseal animation, reopen by swipe or drag
 - **Date:** 2026-12-12 · **Status:** Accepted · Extends ADR-024
@@ -950,3 +962,44 @@ Template:
 - **Why:** Project owner request.
 - **2026-12-12, bigger pines on phones (owner request, ADR-036):** below `md` each side shows only its four outermost
   pines in a narrower viewBox (240 wide instead of 360), so they draw about 1.5× bigger. Tablets/laptops unchanged.
+
+### ADR-038 — Gift packing at checkout
+- **Date:** 2026-12-13 · **Status:** Accepted (placeholder prices: confirm with the owner)
+- **Decision (owner request):** `/checkout` has a "Make it a gift" switch under Review items (`gift-pack-section.tsx`).
+  When on, the whole order is packed as one gift pack. The shopper picks a gift box (required: kraft, festive red &
+  gold, keepsake chest), and optionally a carry bag (paper, jute, fabric tote), shredded filler (free, 4 colours),
+  chocolates (mini, assorted, sugar-free), stickers (sheet, book, puffy), any number of extras (greeting card free,
+  name tag, balloons, confetti, bubble wand, mini crayons, temporary tattoos), a message (≤200 chars) and "Hide prices
+  in the box" (on by default).
+  - Options and prices live only in `src/modules/checkout/gift-pack.ts`. The browser sends option ids, the message and
+    the flag (`placeOrderSchema.giftPack`, Zod enums); the server prices them again (rule 5). `priceOrder` takes the
+    gift-pack price as a third argument: added to the total and to the COD limit, not bulk-discounted, not counted
+    toward free shipping. The gift pack is part of the idempotency fingerprint.
+  - Migration `019_gift_pack`: `Order.giftPackPaise` (≥0) and `Order.giftPackSnapshot` (JSON: items with group,
+    label and price, message, hidePrices, total) so packers see exactly what was bought.
+  - Shown in the checkout summary ("Gift pack"), on `/checkout/success`, on the admin order page (a "Gift pack" card
+    with the packing list, message and the no-prices instruction) and in the order-confirmed email.
+  - Gift items are not stock-tracked; they are packed by hand. Chocolates are food: confirm FSSAI/packaging rules
+    and summer heat handling with the owner before selling them.
+- **Why:** Project owner request.
+- **2026-12-13, quantities (owner request):** every gift option (boxes included) has its own quantity (Add, then − n + or type, 0–200). At least one box is required; with 2+ boxes an optional "how to split" note (≤300 chars) appears. The browser sends `{ id, quantity }[]` (option ids are now unique across groups: `box-*`, `bag-*`, `shred-*`, `choc-*`, `stk-*`, `x-*`); the snapshot stores unit price, quantity and line total per item, plus the note. Admin order page shows `× qty` per line and the split note.
+
+### ADR-039 — Dark theme for the whole site
+- **Date:** 2026-12-13 · **Status:** Accepted
+- **Decision (owner request):** My account has an "Appearance" section (`appearance-settings.tsx`, also in the
+  account nav): Light, Dark or Match my device. Default is Light (the site was designed light first).
+  - **Saved on the device** (`localStorage` key `graphene:theme`), not on the account, so it works signed out
+    and needs no migration. Applied as `<html class="dark">` by an inline `<head>` script
+    (`src/components/theme/theme-script.ts`) before the first paint, so there is no flash; it follows the
+    device setting live for "Match my device" and syncs other tabs. `<html>` has `suppressHydrationWarning`
+    because that script changes its class before React loads. `useTheme()` / `setTheme()` in `theme.ts`.
+  - **Colours** (`src/app/dark.css`, imported last in the root layout): everyday dark roles were already in
+    `globals.css` (`.dark`, ADR-010). New: dark Christmas roles (`.dark.theme-christmas-colors`: warm near-black
+    surfaces, same reds and gold) and the landing mix (`.dark .theme-christmas`). Tailwind palettes used for
+    tints (amber, rose, sky, emerald, violet …) are mirrored in dark: shades 50–300 become dark tints, 400–600
+    stay as fills, 700–950 become light text shades; generated by `scripts/gen-dark-palettes.mjs`.
+    `bg-white` cards follow the surface (decorations marked `aria-hidden` stay white). The red hero, the
+    Christmas band and the black footer are unchanged.
+- **Why:** Project owner request.
+- **2026-12-13, backgrounds (owner request):** dark backgrounds are a warm "Christmas night" cocoa-charcoal (page `#15110f`, cards `#1e1916`, panels `#241e1b`, raised `#2d2622`; text `#f5ece6`), lighter as they rise so cards look lifted. Fixed the landing page staying light: its `.theme-christmas` wrapper re-declares the light surfaces and palettes, so `.dark .theme-christmas` now repeats every dark role and palette. Hero snow hills and the page band's ground become moonlit snow; the red hero keeps its light headline chips (`.dark .theme-christmas .sky-scope`).
+- **2026-12-13, Santa and search (owner request, ADR-031/032):** the hero's white sleigh silhouette is now a colourful Santa (red coat, white beard, hat, belt) in a red-and-gold sleigh with three wrapped presents, pulled by two brown reindeer (Rudolph's red nose leads), placed beside the headline clear of the bells. The desktop header search rests compact (128px, 288px on 2xl) and widens to 26rem over the menu while focused, so the menu is never pushed off the row.

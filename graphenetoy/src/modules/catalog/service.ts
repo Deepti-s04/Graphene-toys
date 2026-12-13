@@ -72,14 +72,35 @@ export async function listProducts(query: ProductListQuery): Promise<ProductList
   }
 
   const { rows, total } = await queryProductCards(query, sort);
+  const ratings = await ratingsFor(rows.map((row) => row.id));
   return {
-    items: rows.map(toProductCard),
+    items: rows.map((row) => {
+      const card = toProductCard(row);
+      const rating = ratings.get(row.id);
+      return rating ? { ...card, rating } : card;
+    }),
     page: query.page,
     pageSize: query.pageSize,
     total,
     totalPages: Math.ceil(total / query.pageSize),
     sort,
   };
+}
+
+/** Average stars and count of published reviews for the cards on one page (one grouped query). */
+async function ratingsFor(productIds: string[]): Promise<Map<string, { average: number; count: number }>> {
+  const map = new Map<string, { average: number; count: number }>();
+  if (productIds.length === 0) return map;
+  const groups = await prisma.review.groupBy({
+    by: ["productId"],
+    where: { productId: { in: productIds }, status: "PUBLISHED" },
+    _avg: { rating: true },
+    _count: { _all: true },
+  });
+  for (const group of groups) {
+    map.set(group.productId, { average: Math.round((group._avg.rating ?? 0) * 10) / 10, count: group._count._all });
+  }
+  return map;
 }
 
 /**

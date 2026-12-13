@@ -20,6 +20,7 @@ import {
 } from "@/server/providers/razorpay";
 
 import { COD_MAX_ORDER_PAISE, RAZORPAY_METHOD, RESERVATION_MINUTES, type PaymentChoice } from "./constants";
+import { giftPackSnapshot } from "./gift-pack";
 import { priceOrder } from "./pricing";
 import type { PlaceOrderInput, VerifyPaymentInput } from "./schemas";
 import type { PlaceOrderResult, VerifyPaymentResult } from "./types";
@@ -61,7 +62,7 @@ function newOrderNumber(): string {
 /** Same attempt key + same request → same order. A changed bag, address or method → a new one. */
 function idempotencyKeyFor(input: PlaceOrderInput, items: Map<string, number>): string {
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify([[...items].sort(), input.addressId, input.payment]))
+    .update(JSON.stringify([[...items].sort(), input.addressId, input.payment, input.giftPack]))
     .digest("hex")
     .slice(0, 24);
   return `${input.attemptKey}:${fingerprint}`;
@@ -194,7 +195,8 @@ export async function placeOrder(customer: Customer, input: PlaceOrderInput): Pr
     quantity: items.get(variant.id)!,
     unitPricePaise: variant.sellingPricePaise,
   }));
-  const totals = priceOrder(lines, input.payment);
+  const giftPack = input.giftPack ? giftPackSnapshot(input.giftPack) : null;
+  const totals = priceOrder(lines, input.payment, giftPack?.totalPaise ?? 0);
   if (method === "COD" && !totals.codAllowed) {
     throw new AppError("VALIDATION_ERROR", `Cash on Delivery is available on orders up to ${formatInr(COD_MAX_ORDER_PAISE)}.`);
   }
@@ -229,6 +231,8 @@ export async function placeOrder(customer: Customer, input: PlaceOrderInput): Pr
           discountPaise: totals.discountPaise,
           shippingPaise: totals.shippingPaise,
           codFeePaise: totals.codFeePaise,
+          giftPackPaise: totals.giftPackPaise,
+          giftPackSnapshot: giftPack ?? Prisma.DbNull,
           taxPaise: totals.taxPaise,
           totalPaise: totals.totalPaise,
           deliveryAddressSnapshot,

@@ -26,6 +26,8 @@ export type OrderTotals = {
   units: number;
   bulkTier: BulkTier | null;
   shippingPaise: number;
+  /** Gift packing chosen at checkout (ADR-038); 0 without it. Not discounted, not counted toward free shipping. */
+  giftPackPaise: number;
   codFeePaise: number;
   /** Prices are tax-inclusive; GST split waits on RFC §17.1 #6. */
   taxPaise: number;
@@ -34,7 +36,7 @@ export type OrderTotals = {
   codAllowed: boolean;
 };
 
-export function priceOrder(lines: PricedLine[], payment: PaymentChoice | null): OrderTotals {
+export function priceOrder(lines: PricedLine[], payment: PaymentChoice | null, giftPackPaise = 0): OrderTotals {
   const units = lines.reduce((sum, line) => sum + line.quantity, 0);
   const bulkTier = tierFor(units);
   const subtotalPaise = lines.reduce((sum, line) => sum + line.unitPricePaise * line.quantity, 0);
@@ -44,7 +46,7 @@ export function priceOrder(lines: PricedLine[], payment: PaymentChoice | null): 
   const merchandisePaise = subtotalPaise - discountPaise;
   const shippingPaise =
     merchandisePaise === 0 || bulkTier || merchandisePaise >= FREE_SHIPPING_THRESHOLD_PAISE ? 0 : SHIPPING_FEE_PAISE;
-  const codAllowed = merchandisePaise > 0 && merchandisePaise + shippingPaise <= COD_MAX_ORDER_PAISE;
+  const codAllowed = merchandisePaise > 0 && merchandisePaise + shippingPaise + giftPackPaise <= COD_MAX_ORDER_PAISE;
   const codFeePaise = payment === "COD" ? COD_FEE_PAISE : 0;
   return {
     subtotalPaise,
@@ -53,9 +55,10 @@ export function priceOrder(lines: PricedLine[], payment: PaymentChoice | null): 
     units,
     bulkTier,
     shippingPaise,
+    giftPackPaise,
     codFeePaise,
     taxPaise: 0,
-    totalPaise: merchandisePaise + shippingPaise + codFeePaise,
+    totalPaise: merchandisePaise + shippingPaise + giftPackPaise + codFeePaise,
     codAllowed,
   };
 }

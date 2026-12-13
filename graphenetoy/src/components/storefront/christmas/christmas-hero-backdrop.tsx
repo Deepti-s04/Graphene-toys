@@ -3,7 +3,7 @@ import { Bells } from "./christmas-decor";
 // Christmas backdrop behind the landing hero and the transparent navbar (ADR-031), in the style
 // of the owner's reference (bedimcode "responsive-christmas-website-4"): deep red sky, clouds,
 // red paper-cut mountains, a big layered red tree with a gold star, white and gold houses, icy
-// pines, snowy hills, and a white sleigh with leaping reindeer that glides in and then floats.
+// pines, snowy hills, and Santa in a red sleigh with a few presents and two leaping reindeer that glides in and then floats.
 // The reference repo has no licence, so nothing is copied from it: every shape is drawn here;
 // only the look and colours (hsl(1 100% 38%) red, white, gold) are matched.
 
@@ -125,35 +125,101 @@ function Cloud({ x, y, scale = 1, className }: { x: number; y: number; scale?: n
   );
 }
 
-function Deer({ x, y }: { x: number; y: number }) {
+/** A reindeer leaping right: warm brown coat, dark antlers, red collar with a gold bell. */
+function Reindeer({ x, y, nose }: { x: number; y: number; nose: string }) {
   return (
-    <g transform={`translate(${x} ${y})`} fill="#FFFFFF">
-      <path d="M8 30 C14 22 34 20 44 24 C50 18 54 14 58 10 L62 12 C60 18 56 24 52 28 C50 32 46 34 40 34 L46 44 L52 50 L48 52 L40 44 L34 36 C28 36 22 36 18 34 L10 42 L2 44 L1 41 L8 38 L12 33 Z" />
-      <path d="M58 10 C58 4 54 0 50 -2 M57 6 C61 2 62 -2 61 -6 M52 1 L47 1 M60 -1 L64 -2" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" fill="none" />
-      <circle cx="64" cy="13" r="2.4" />
+    <g transform={`translate(${x} ${y})`}>
+      <path
+        d="M8 30 C14 22 34 20 44 24 C50 18 54 14 58 10 L62 12 C60 18 56 24 52 28 C50 32 46 34 40 34 L46 44 L52 50 L48 52 L40 44 L34 36 C28 36 22 36 18 34 L10 42 L2 44 L1 41 L8 38 L12 33 Z"
+        fill="#A0662F"
+      />
+      <ellipse cx="27" cy="31" rx="10" ry="2.6" fill="#E0BE93" opacity="0.85" />
+      <path d="M8 30 C6 27 4 27 2 29" stroke="#FFF3E0" strokeWidth="3" strokeLinecap="round" fill="none" />
+      <path
+        d="M58 10 C58 4 54 0 50 -2 M57 6 C61 2 62 -2 61 -6 M52 1 L47 1 M60 -1 L64 -2"
+        stroke="#5A3A1A"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        fill="none"
+      />
+      <circle cx="58.5" cy="10.5" r="1" fill="#2B2F36" />
+      <path d="M45 21 L53 30" stroke="#D7191C" strokeWidth="3.2" strokeLinecap="round" />
+      <circle cx="50" cy="28.5" r="1.9" fill="#F2C46B" stroke="#B7791F" strokeWidth="0.6" />
+      <circle cx="64" cy="13" r="2.6" fill={nose} />
     </g>
   );
 }
 
-function SleighSilhouette() {
+/** A wrapped present with a cross ribbon and a bow on top. */
+function Present({ x, y, w, h, box, ribbon, tilt = 0 }: { x: number; y: number; w: number; h: number; box: string; ribbon: string; tilt?: number }) {
+  const cx = x + w / 2;
   return (
-    <g fill="#FFFFFF">
-      <path d="M0 60 C0 46 8 40 18 40 H56 C64 40 70 34 76 30 L80 34 C76 46 68 60 52 62 H10 Z" />
-      <path d="M-4 72 H66 C78 72 86 66 86 58 C86 52 80 50 77 54" stroke="#FFFFFF" strokeWidth="3" fill="none" strokeLinecap="round" />
-      <path d="M14 62 L10 72 M52 62 L56 72" stroke="#FFFFFF" strokeWidth="3" />
-      <path d="M2 42 C0 26 14 20 22 26 C26 30 24 38 22 42 Z" />
-      <rect x="6" y="16" width="12" height="11" rx="1.5" />
-      <path d="M28 42 C26 30 32 24 40 24 C48 24 52 32 50 42 Z" />
-      <circle cx="40" cy="18" r="6.5" />
-      <path d="M34 15 C34 6 42 0 48 2 L54 10 L50 12 C48 8 46 7 44 7 Z" />
-      <circle cx="55" cy="11" r="2.4" />
-      <path d="M50 30 C90 30 120 34 150 26 M150 26 C175 22 195 14 220 6" stroke="#FFFFFF" strokeWidth="1.6" fill="none" />
-      <Deer x={140} y={-4} />
-      <Deer x={215} y={-36} />
+    <g transform={`rotate(${tilt} ${cx} ${y + h})`}>
+      <rect x={x} y={y} width={w} height={h} rx="1.5" fill={box} />
+      <rect x={x} y={y} width={w} height={h * 0.22} fill="#FFFFFF" opacity="0.18" />
+      <rect x={cx - 1.4} y={y} width="2.8" height={h} fill={ribbon} />
+      <rect x={x} y={y + h * 0.42} width={w} height="2.6" fill={ribbon} />
+      <path d={`M${cx} ${y} C${cx - 6} ${y - 6} ${cx - 7} ${y + 1} ${cx} ${y} C${cx + 7} ${y + 1} ${cx + 6} ${y - 6} ${cx} ${y} Z`} fill={ribbon} />
     </g>
   );
 }
 
+/** Santa in his red sleigh with a few presents, pulled by two reindeer (Rudolph leads). */
+function SantaSleigh() {
+  return (
+    <g>
+      <defs>
+        <linearGradient id="xh-sleigh-body" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#F0342B" />
+          <stop offset="1" stopColor="#A80B0B" />
+        </linearGradient>
+        <linearGradient id="xh-santa-coat" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#F0342B" />
+          <stop offset="1" stopColor="#C20500" />
+        </linearGradient>
+      </defs>
+
+      {/* Reins from Santa's mitten to the reindeer. */}
+      <path d="M76 31 C100 35 125 33 150 26 M150 26 C175 22 195 14 220 6" stroke="#F2C46B" strokeWidth="1.5" fill="none" />
+      <Reindeer x={140} y={-4} nose="#5A3A1A" />
+      <Reindeer x={215} y={-36} nose="#FF3B30" />
+      <circle cx="279" cy="-23" r="5" fill="#FF3B30" opacity="0.3" />
+
+      {/* A few presents piled behind Santa. */}
+      <Present x={3} y={22} w={19} h={22} box="#2E8B57" ribbon="#E8140F" />
+      <Present x={19} y={29} w={14} h={15} box="#3B82F6" ribbon="#F2C46B" tilt={-8} />
+      <Present x={7} y={9} w={12} h={12} box="#F2C46B" ribbon="#EC4899" tilt={10} />
+
+      {/* Santa. */}
+      <path d="M34 44 C32 30 38 21 48 21 C58 21 64 30 62 44 Z" fill="url(#xh-santa-coat)" />
+      <rect x="46.5" y="23" width="3.2" height="12" rx="1.6" fill="#FFFFFF" />
+      <rect x="35" y="34" width="26" height="4" rx="1" fill="#1F1F1F" />
+      <rect x="45" y="33.2" width="6.4" height="5.6" rx="1" fill="none" stroke="#F2C46B" strokeWidth="1.4" />
+      <path d="M56 27 C64 27 70 29 74 31" stroke="#D7191C" strokeWidth="6" strokeLinecap="round" fill="none" />
+      <path d="M68 27.6 L69 33.6" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" />
+      <circle cx="76" cy="31.5" r="3.2" fill="#1E6B38" />
+      <circle cx="50" cy="15" r="6.6" fill="#F6C9A6" />
+      <circle cx="54.6" cy="16.4" r="1.7" fill="#F28B82" opacity="0.8" />
+      <circle cx="53.4" cy="13.2" r="0.95" fill="#2B2F36" />
+      <path d="M43 15 C42 24 46 29.5 51 29.5 C56 29.5 59 24 57.5 17 C55.5 20 52.5 21 50 21 C47 21 45 19 43 15 Z" fill="#FFFFFF" />
+      <path d="M49 18.6 C51 17.4 53.5 17.4 55.6 18.8 C53.5 20 51 20 49 18.6 Z" fill="#F1F1F1" stroke="#E2E2E2" strokeWidth="0.4" />
+      <path d="M43 12 C44 3 52 -2 58 1 C62 3 65 7 66.5 12.5 L62.5 12.5 C61 9 58 7.5 55 7.5 C52 7.5 50 9.5 49 12 Z" fill="#D7191C" />
+      <rect x="41.5" y="10" width="16.5" height="4.4" rx="2.2" fill="#FFFFFF" />
+      <circle cx="66.5" cy="13.5" r="3" fill="#FFFFFF" />
+
+      {/* Sleigh: red body with a gold trim, swirl and runner. */}
+      <path
+        d="M4 44 H70 C80 44 86 36 90 28 C93 22 100 21 101 27 C102 33 96 36 93 33 C89 50 78 62 60 62 H16 C8 62 4 56 4 48 Z"
+        fill="url(#xh-sleigh-body)"
+      />
+      <path d="M5 46 H70 C80 46 86 38 90.5 30" stroke="#F2C46B" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+      <path d="M22 54 C25 48 33 48 35 53 C37 58 29 60 28 55" stroke="#F2C46B" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+      <path d="M44 54 C47 48 55 48 57 53 C59 58 51 60 50 55" stroke="#F2C46B" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+      <path d="M16 62 L12 74 M58 62 L62 74" stroke="#C9953E" strokeWidth="3" strokeLinecap="round" />
+      <path d="M-3 74 H74 C86 74 95 68 95 60 C95 54 89 52 85 56" stroke="#E3B35B" strokeWidth="3.4" fill="none" strokeLinecap="round" />
+    </g>
+  );
+}
 export function ChristmasHeroBackdrop() {
   return (
     <div aria-hidden="true" className="xmas-hero absolute inset-0 -z-10">
@@ -208,9 +274,9 @@ export function ChristmasHeroBackdrop() {
         <Cloud x={170} y={120} className="xh-cloud" />
         <Cloud x={1190} y={235} scale={0.9} className="xh-cloud xh-cloud-2" />
         <Cloud x={820} y={95} scale={0.6} className="xh-cloud xh-cloud-3" />
-        <g transform="translate(1110 88) scale(0.62)">
+        <g transform="translate(955 135) scale(0.72)">
           <g className="xh-sleigh">
-            <SleighSilhouette />
+            <SantaSleigh />
           </g>
         </g>
       </svg>

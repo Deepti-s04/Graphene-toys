@@ -81,6 +81,8 @@ export type OrderEmailData = {
   discountPaise: number;
   shippingPaise: number;
   codFeePaise: number;
+  /** Gift packing (ADR-038): price and what's in it; null when not a gift. */
+  giftPack: { paise: number; items: string[]; message: string } | null;
   totalPaise: number;
   /** COD: the shopper pays on delivery. Online: already paid. */
   paymentMethod: "COD" | "ONLINE";
@@ -123,9 +125,17 @@ export function orderConfirmedTemplate(order: OrderEmailData): RenderedEmail {
     totalRow("Items", formatInr(order.subtotalPaise)),
     order.discountPaise > 0 ? totalRow("Bulk discount", `− ${formatInr(order.discountPaise)}`) : "",
     totalRow("Shipping", order.shippingPaise === 0 ? "Free" : formatInr(order.shippingPaise)),
+    order.giftPack ? totalRow("Gift pack", formatInr(order.giftPack.paise)) : "",
     order.codFeePaise > 0 ? totalRow("Cash on Delivery fee", formatInr(order.codFeePaise)) : "",
     totalRow("Total", formatInr(order.totalPaise), true),
   ].join("");
+
+  const giftHtml = order.giftPack
+    ? `<p style="margin:0 0 4px;font-weight:600;">Packed as a gift</p>
+        <p style="margin:0 0 16px;">${escapeHtml(order.giftPack.items.join(" · "))}${
+          order.giftPack.message ? `<br><span style="${muted}">Message: “${escapeHtml(order.giftPack.message)}”</span>` : ""
+        }</p>`
+    : "";
 
   const addressHtml = [order.address.fullName, ...order.address.lines, `Phone: +91 ${order.address.phone}`]
     .map((line) => escapeHtml(line))
@@ -140,7 +150,7 @@ export function orderConfirmedTemplate(order: OrderEmailData): RenderedEmail {
         <p style="margin:0 0 16px;">Thank you for your order. We're getting your toys ready. Your order number is <strong>${escapeHtml(order.orderNumber)}</strong>.</p>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 4px;">${itemRows}</table>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 20px;">${totals}</table>
-        <p style="margin:0 0 4px;font-weight:600;">Payment</p>
+        ${giftHtml}<p style="margin:0 0 4px;font-weight:600;">Payment</p>
         <p style="margin:0 0 16px;">${escapeHtml(payLine)}</p>
         <p style="margin:0 0 4px;font-weight:600;">Delivering to</p>
         <p style="margin:0;">${addressHtml}</p>`,
@@ -159,6 +169,8 @@ export function orderConfirmedTemplate(order: OrderEmailData): RenderedEmail {
       `Items: ${formatInr(order.subtotalPaise)}`,
       ...(order.discountPaise > 0 ? [`Bulk discount: − ${formatInr(order.discountPaise)}`] : []),
       `Shipping: ${order.shippingPaise === 0 ? "Free" : formatInr(order.shippingPaise)}`,
+      ...(order.giftPack ? [`Gift pack: ${formatInr(order.giftPack.paise)} (${order.giftPack.items.join(", ")})`] : []),
+      ...(order.giftPack?.message ? [`Gift message: “${order.giftPack.message}”`] : []),
       ...(order.codFeePaise > 0 ? [`Cash on Delivery fee: ${formatInr(order.codFeePaise)}`] : []),
       `Total: ${formatInr(order.totalPaise)}`,
       "",
