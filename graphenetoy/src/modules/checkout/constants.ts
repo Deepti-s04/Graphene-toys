@@ -9,6 +9,10 @@ export const FREE_SHIPPING_THRESHOLD_PAISE = 99_900;
 export const SHIPPING_FEE_PAISE = 7_900;
 /** Cash-on-delivery handling fee. */
 export const COD_FEE_PAISE = 4_900;
+/** Share of a COD order (items, shipping and fee) paid online up front. The rest is paid on delivery. */
+export const COD_ADVANCE_PERCENT = 10;
+/** Razorpay's smallest charge, so tiny orders still pay at least this up front. */
+export const MIN_ONLINE_CHARGE_PAISE = 100;
 /** COD is offered only when subtotal + shipping is at most this. */
 export const COD_MAX_ORDER_PAISE = 500_000;
 /** How long stock is held for an unpaid online order. */

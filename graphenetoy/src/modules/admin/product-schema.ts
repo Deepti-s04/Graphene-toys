@@ -55,6 +55,10 @@ export const productInputSchema = z
           id: z.string().max(64).optional(),
           url: z.string().trim().max(500).regex(/^(\/[^/]|https:\/\/)/, "Use an https:// link or a /path."),
           alt: z.string().trim().max(160).optional().default(""),
+          /** Set for photos uploaded to Cloudinary; lets us delete them later. */
+          publicId: z.string().trim().max(200).regex(/^[A-Za-z0-9/_-]+$/).optional(),
+          width: z.number().int().min(1).max(20000).optional(),
+          height: z.number().int().min(1).max(20000).optional(),
         }),
       )
       .max(12),

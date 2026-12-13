@@ -28,6 +28,8 @@ export const RATE_LIMITS = {
   "checkout.place": { requests: 10, window: "10 m" },
   /** Payment confirmation calls, per user. */
   "checkout.verify": { requests: 30, window: "10 m" },
+  /** Coupon code checks and offer lookups, per user: stops code guessing. */
+  "coupons.check": { requests: 20, window: "10 m" },
   /** Writing, editing or deleting reviews, per user. */
   "reviews.write": { requests: 10, window: "10 m" },
   /** Saving addresses, per user. */

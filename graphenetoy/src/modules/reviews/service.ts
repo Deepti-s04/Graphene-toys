@@ -17,7 +17,9 @@ const PURCHASED: OrderStatus[] = ["CONFIRMED", "PROCESSING", "READY_TO_SHIP", "S
 
 function displayName(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "Graphene Toys customer";
+  // Phone sign-ups are named after their phone number, and some people type their email as
+  // a name: neither may ever be shown publicly.
+  if (parts.length === 0 || /\d{5,}/.test(name) || name.includes("@")) return "Graphene Toys customer";
   return parts.length === 1 ? parts[0] : `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
 }
 

@@ -76,6 +76,8 @@ export async function sendOrderConfirmedEmail(orderId: string): Promise<NotifyRe
       subtotalPaise: order.subtotalPaise,
       shippingPaise: order.shippingPaise,
       codFeePaise: order.codFeePaise,
+      discountPaise: order.discountPaise,
+      advancePaise: order.advancePaise,
       totalPaise: order.totalPaise,
       paymentMethod: order.paymentMethod,
       paidWith: methodLabels[order.paymentAttempts[0]?.method ?? ""] ?? null,
@@ -113,7 +115,7 @@ export async function sendOrderConfirmedSms(orderId: string): Promise<NotifyResu
 
   const order = await prisma.order.findUnique({
     where: { id: orderId },
-    select: { id: true, orderNumber: true, totalPaise: true, paymentMethod: true, status: true, deliveryAddressSnapshot: true },
+    select: { id: true, orderNumber: true, totalPaise: true, advancePaise: true, paymentMethod: true, status: true, deliveryAddressSnapshot: true },
   });
   if (!order || order.status === "PENDING_PAYMENT" || order.status === "CANCELLED") {
     return { status: "skipped", reason: "order_not_confirmed" };
@@ -121,7 +123,7 @@ export async function sendOrderConfirmedSms(orderId: string): Promise<NotifyResu
   if (await alreadyHandled(order.id, "SMS", "order.confirmed")) return { status: "skipped", reason: "already_sent" };
 
   const { phone } = order.deliveryAddressSnapshot as { phone: string };
-  const rupees = Math.round(order.totalPaise / 100).toLocaleString("en-IN");
+  const rupees = Math.round((order.paymentMethod === "COD" ? order.totalPaise - order.advancePaise : order.totalPaise) / 100).toLocaleString("en-IN");
   // Must match the DLT-approved template word for word, with only the variables changing.
   const text =
     order.paymentMethod === "COD"

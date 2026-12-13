@@ -79,6 +79,10 @@ export type OrderEmailData = {
   subtotalPaise: number;
   shippingPaise: number;
   codFeePaise: number;
+  /** Coupon discount taken off the items. */
+  discountPaise: number;
+  /** COD: the part already paid online. */
+  advancePaise: number;
   totalPaise: number;
   /** COD: the shopper pays on delivery. Online: already paid. */
   paymentMethod: "COD" | "ONLINE";
@@ -98,7 +102,9 @@ export function orderConfirmedTemplate(order: OrderEmailData): RenderedEmail {
 
   const payLine =
     order.paymentMethod === "COD"
-      ? `Cash on Delivery. Please keep ${formatInr(order.totalPaise)} ready when your toys arrive.`
+      ? order.advancePaise > 0
+        ? `Cash on Delivery. You paid ${formatInr(order.advancePaise)} online. Please keep ${formatInr(order.totalPaise - order.advancePaise)} ready when your toys arrive.`
+        : `Cash on Delivery. Please keep ${formatInr(order.totalPaise)} ready when your toys arrive.`
       : `Paid online${order.paidWith ? ` with ${order.paidWith}` : ""}. Thank you!`;
 
   const itemRows = order.items
@@ -119,9 +125,13 @@ export function orderConfirmedTemplate(order: OrderEmailData): RenderedEmail {
 
   const totals = [
     totalRow("Items", formatInr(order.subtotalPaise)),
+    order.discountPaise > 0 ? totalRow("Coupon discount", `−${formatInr(order.discountPaise)}`) : "",
     totalRow("Shipping", order.shippingPaise === 0 ? "Free" : formatInr(order.shippingPaise)),
     order.codFeePaise > 0 ? totalRow("Cash on Delivery fee", formatInr(order.codFeePaise)) : "",
     totalRow("Total", formatInr(order.totalPaise), true),
+    order.paymentMethod === "COD" && order.advancePaise > 0
+      ? totalRow("Paid online now", formatInr(order.advancePaise)) + totalRow("Pay on delivery", formatInr(order.totalPaise - order.advancePaise), true)
+      : "",
   ].join("");
 
   const addressHtml = [order.address.fullName, ...order.address.lines, `Phone: +91 ${order.address.phone}`]
@@ -154,9 +164,13 @@ export function orderConfirmedTemplate(order: OrderEmailData): RenderedEmail {
       ),
       "",
       `Items: ${formatInr(order.subtotalPaise)}`,
+      ...(order.discountPaise > 0 ? [`Coupon discount: −${formatInr(order.discountPaise)}`] : []),
       `Shipping: ${order.shippingPaise === 0 ? "Free" : formatInr(order.shippingPaise)}`,
       ...(order.codFeePaise > 0 ? [`Cash on Delivery fee: ${formatInr(order.codFeePaise)}`] : []),
       `Total: ${formatInr(order.totalPaise)}`,
+      ...(order.paymentMethod === "COD" && order.advancePaise > 0
+        ? [`Paid online now: ${formatInr(order.advancePaise)}`, `Pay on delivery: ${formatInr(order.totalPaise - order.advancePaise)}`]
+        : []),
       "",
       `Payment: ${payLine}`,
       "",

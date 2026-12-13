@@ -81,7 +81,17 @@ async function Order({ params }: { params: PageProps<"/admin/orders/[id]">["para
 
           <Card title="Payment">
             {order.paymentMethod === "COD" ? (
-              <p className="type-body-md">Collect {formatInr(order.totalPaise)} in cash on delivery.</p>
+              <div className="flex flex-col gap-3">
+                <p className="type-body-md">
+                  Collect <strong>{formatInr(order.totalPaise - order.advancePaise)}</strong> in cash on delivery
+                  {order.advancePaise > 0 ? ` (${formatInr(order.advancePaise)} of ${formatInr(order.totalPaise)} was paid online as an advance).` : "."}
+                </p>
+                {order.paymentAttempts.map((p) => (
+                  <p key={p.id} className="type-label-sm text-on-surface-variant">
+                    Advance {formatInr(p.amountPaise)} · {p.status.toLowerCase()} · {p.providerPaymentId ?? p.providerOrderId ?? "—"}
+                  </p>
+                ))}
+              </div>
             ) : order.paymentAttempts.length === 0 ? (
               <p className="type-body-md text-on-surface-variant">No payment attempt recorded.</p>
             ) : (

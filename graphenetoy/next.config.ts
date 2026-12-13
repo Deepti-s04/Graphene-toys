@@ -5,6 +5,23 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,
+  async headers() {
+    // Baseline hardening for every response. A Content-Security-Policy is deliberately not
+    // set yet: Razorpay Checkout, Google Maps and inline styles need a tested allow-list.
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+          // Location is used by address autofill and the weather mood; nothing else is.
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self), payment=(self)" },
+        ],
+      },
+    ];
+  },
   async redirects() {
     return [
       // The sample-data toy page was replaced by the catalogue product page (ADR-020).
@@ -13,6 +30,10 @@ const nextConfig: NextConfig = {
     ];
   },
   images: {
+    // Photos live on Cloudinary, which resizes and picks the format itself (src/lib/image-loader.ts).
+    loader: "custom",
+    loaderFile: "./src/lib/image-loader.ts",
+    remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }],
     // 75 is the default; 90 for the larger review-wheel product shots.
     qualities: [75, 90],
   },

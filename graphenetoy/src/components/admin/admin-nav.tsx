@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { LayoutDashboard, Menu, MessageSquareText, Package, PackageSearch, ShoppingBag, Store, X } from "lucide-react";
+import { LayoutDashboard, Menu, MessageSquareText, Package, PackageSearch, ShoppingBag, Store, Ticket, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -12,6 +12,7 @@ const LINKS = [
   { href: "/admin/orders", label: "Orders", icon: ShoppingBag },
   { href: "/admin/products", label: "Products", icon: Package },
   { href: "/admin/inventory", label: "Inventory", icon: PackageSearch },
+  { href: "/admin/coupons", label: "Coupons", icon: Ticket },
   { href: "/admin/reviews", label: "Reviews", icon: MessageSquareText },
 ] as const;
 

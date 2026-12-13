@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { FilterBar } from "@/components/admin/filter-bar";
 import { Badge, EmptyState, FilterTabs, OrderBadge, PageHeader, Pagination, SearchBar, Table, dateTime, qs, td } from "@/components/admin/ui";
 import type { OrderStatus } from "@/generated/prisma/client";
 import { formatInr } from "@/lib/money";
@@ -37,8 +38,13 @@ async function Orders({ searchParams }: { searchParams: PageProps<"/admin/orders
   const status = (TABS.some((t) => t.key === statusRaw) ? statusRaw : "ALL") as NonNullable<OrderListQuery["status"]>;
   const q = one(raw.q)?.slice(0, 80);
   const page = pageParam(one(raw.page));
-  const { rows, total, pages, byStatus } = await listOrders({ status, q, page });
-  const href = (p: number) => `/admin/orders${qs({ status, q, page: p })}`;
+  const pay = one(raw.payment);
+  const payment = (pay === "COD" || pay === "ONLINE" ? pay : undefined) as OrderListQuery["payment"];
+  const per = one(raw.period);
+  const period = (per === "today" || per === "7d" || per === "30d" ? per : undefined) as OrderListQuery["period"];
+  const { rows, total, pages, byStatus } = await listOrders({ status, q, page, payment, period });
+  const f = { q, payment, period };
+  const href = (p: number) => `/admin/orders${qs({ ...f, status, page: p })}`;
   const placed = Object.entries(byStatus).filter(([s]) => s !== "PENDING_PAYMENT").reduce((n, [, c]) => n + (c ?? 0), 0);
 
   return (
@@ -46,13 +52,23 @@ async function Orders({ searchParams }: { searchParams: PageProps<"/admin/orders
       <PageHeader title="Orders" description={`${total} order${total === 1 ? "" : "s"} in this view`} />
       <FilterTabs
         tabs={TABS.map((t) => ({
-          href: `/admin/orders${qs({ status: t.key, q })}`,
+          href: `/admin/orders${qs({ ...f, status: t.key })}`,
           label: t.label,
           active: status === t.key,
           count: t.key === "ALL" ? placed : t.key === "ABANDONED" ? byStatus.PENDING_PAYMENT ?? 0 : byStatus[t.key as OrderStatus] ?? 0,
         }))}
       />
-      <SearchBar action="/admin/orders" q={q} placeholder="Order number, customer name or email" keep={{ status: status === "ALL" ? undefined : status }} />
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+        <SearchBar action="/admin/orders" q={q} placeholder="Order number, customer name or email" keep={{ status: status === "ALL" ? undefined : status, payment, period }} />
+        <FilterBar
+          action="/admin/orders"
+          keep={{ q, status: status === "ALL" ? undefined : status }}
+          selects={[
+            { name: "payment", label: "Payment", value: payment ?? "", options: [{ value: "", label: "Any" }, { value: "COD", label: "Cash on delivery" }, { value: "ONLINE", label: "Paid online" }] },
+            { name: "period", label: "Placed", value: period ?? "", options: [{ value: "", label: "Any time" }, { value: "today", label: "Today" }, { value: "7d", label: "Last 7 days" }, { value: "30d", label: "Last 30 days" }] },
+          ]}
+        />
+      </div>
 
       {rows.length === 0 ? (
         <div className="rounded-xl border border-outline-variant bg-surface-container-lowest">

@@ -79,7 +79,9 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/checko
 
   const address = order.deliveryAddressSnapshot as AddressSnapshot;
   const captured = order.paymentAttempts.find((attempt) => attempt.status === "CAPTURED");
-  const paid = order.paymentMethod === "COD" ? null : captured;
+  const isCod = order.paymentMethod === "COD";
+  const dueOnDelivery = isCod ? order.totalPaise - order.advancePaise : 0;
+  const paid = isCod && order.advancePaise === 0 ? null : captured;
   const confirmed = !["PENDING_PAYMENT", "CANCELLED"].includes(order.status);
   const pending = order.status === "PENDING_PAYMENT";
   const refundDue = order.status === "CANCELLED" && Boolean(captured);
@@ -119,8 +121,8 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/checko
           </h1>
           <p className="max-w-xl type-body-lg text-pretty text-on-surface-variant">
             {confirmed
-              ? order.paymentMethod === "COD"
-                ? `Keep ${formatInr(order.totalPaise)} ready to pay when your toys arrive. We'll let you know when it ships.`
+              ? isCod
+                ? `Keep ${formatInr(dueOnDelivery)} ready to pay when your toys arrive. We'll let you know when it ships.`
                 : "We've received your payment. We'll let you know when your toys ship."
               : pending
                 ? "This usually takes a few seconds. This page updates by itself; no need to pay again."
@@ -147,12 +149,18 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/checko
         </InfoCard>
         <InfoCard icon={order.paymentMethod === "COD" ? Banknote : CreditCard} title="Payment">
           <p className="type-title-md text-on-surface">
-            {order.paymentMethod === "COD"
-              ? "Cash on Delivery"
+            {isCod
+              ? order.advancePaise > 0
+                ? `Cash on Delivery · ${formatInr(order.advancePaise)} paid`
+                : "Cash on Delivery"
               : `${METHOD_LABEL[paid?.method ?? ""] ?? "Online"}${paid ? " · Paid" : ""}`}
           </p>
           <p className="type-body-md text-on-surface-variant">
-            {order.paymentMethod === "COD" ? "Pay when your toys arrive." : paid ? "Processed securely by Razorpay." : "Awaiting confirmation from Razorpay."}
+            {isCod
+              ? order.advancePaise > 0
+                ? `${formatInr(dueOnDelivery)} to pay when your toys arrive.`
+                : "Pay when your toys arrive."
+              : paid ? "Processed securely by Razorpay." : "Awaiting confirmation from Razorpay."}
           </p>
         </InfoCard>
       </div>
@@ -178,12 +186,19 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/checko
         </ul>
         <dl className="flex flex-col gap-1.5 border-t border-outline-variant pt-gutter-sm type-body-md">
           <Row label="Items" value={formatInr(order.subtotalPaise)} />
+          {order.discountPaise > 0 && <Row label={`Coupon${order.couponCodeSnapshot ? ` (${order.couponCodeSnapshot})` : ""}`} value={`−${formatInr(order.discountPaise)}`} />}
           <Row label="Shipping" value={order.shippingPaise === 0 ? "Free" : formatInr(order.shippingPaise)} />
           {order.codFeePaise > 0 && <Row label="Cash on Delivery fee" value={formatInr(order.codFeePaise)} />}
           <div className="flex items-baseline justify-between pt-1">
             <dt className="type-title-md text-on-surface">Total</dt>
             <dd className="type-headline-md text-on-surface tabular-nums">{formatInr(order.totalPaise)}</dd>
           </div>
+          {isCod && order.advancePaise > 0 && (
+            <>
+              <Row label="Paid online" value={formatInr(order.advancePaise)} />
+              <Row label="Pay on delivery" value={formatInr(dueOnDelivery)} />
+            </>
+          )}
         </dl>
       </section>
 

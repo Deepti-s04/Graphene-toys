@@ -58,6 +58,10 @@ const serverEnvSchema = z.object({
   DELHIVERY_WEBHOOK_HEADER_NAME: optionalString,
   DELHIVERY_WEBHOOK_HEADER_VALUE: optionalString,
   DELHIVERY_PICKUP_LOCATION_NAME: optionalString,
+  // Cloudinary (product photos). Uploads are signed here; the secret never reaches the browser.
+  CLOUDINARY_CLOUD_NAME: optionalString,
+  CLOUDINARY_API_KEY: optionalString,
+  CLOUDINARY_API_SECRET: optionalString,
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

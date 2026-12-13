@@ -15,7 +15,7 @@ const ACTIVE_STATUSES: OrderStatus[] = ["CONFIRMED", "PROCESSING", "READY_TO_SHI
  * through. Checkouts abandoned before paying (pending or expired) aren't orders to them.
  */
 const PLACED_ORDER = {
-  OR: [{ paymentMethod: "COD" as const }, { paymentAttempts: { some: { status: { in: ["CAPTURED" as const, "AUTHORIZED" as const] } } } }],
+  OR: [{ paymentMethod: "COD" as const, advancePaise: 0 }, { paymentAttempts: { some: { status: { in: ["CAPTURED" as const, "AUTHORIZED" as const] } } } }],
 };
 
 export async function getAccountOverview(userId: string) {

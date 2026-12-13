@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 // Welcome gift card on /account, sealed in a holographic cobalt card pack. Drag across the
 // top strip to tear it open (or press "Open it"): the flap rips off, the card slides out, the
 // pack drops away and the holo card tilts and shines with the pointer.
-// EXAMPLE ONLY: the 5% code is not applied at checkout yet (no coupons, TSE-DB-001 §12).
+// FIRST5 is a real coupon (ADR-034): 5% off a first order, applied at checkout.
 
 export const WELCOME_CODE = "FIRST5";
 const WELCOME_PERCENT = 5;
@@ -273,7 +273,7 @@ function PackStage({ firstName, onReseal }: { firstName: string; onReseal: () =>
       )}
       <p className="text-center font-body text-label-sm text-light-on-surface-variant" aria-live="polite">
         {opened
-          ? `Example welcome card: ${WELCOME_PERCENT}% off a first order. Codes can't be used at checkout yet.`
+          ? `Welcome card: ${WELCOME_PERCENT}% off your first order (up to ₹250). Apply the code in your bag.`
           : "A welcome gift is waiting for you."}
       </p>
     </div>

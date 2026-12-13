@@ -4,15 +4,71 @@ import type { Prisma, ProductStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { revalidateCatalog } from "@/modules/catalog/cache";
 import { AppError, notFound } from "@/server/api/errors";
+import { destroyCloudinaryImages } from "@/server/providers/cloudinary";
 
 import { PAGE_SIZE } from "./guard";
 import type { ProductInput } from "./product-schema";
 
-export async function listProductsForAdmin({ q, status, page }: { q?: string; status?: ProductStatus; page: number }) {
-  const where: Prisma.ProductWhereInput = {
+export type ProductStockFilter = "in" | "low" | "out";
+export type ProductAttention = "no-photo" | "no-price" | "no-description";
+export const PLACEHOLDER_DESCRIPTION = "Details coming soon.";
+const LOW = 5;
+
+/** Per-product sellable stock (on hand minus held, across all options). */
+const SELLABLE_SQL = `
+  SELECT p.id, COALESCE(SUM(GREATEST(i."onHand" - i."reserved", 0)), 0)::int AS sellable
+  FROM "Product" p
+  LEFT JOIN "ProductVariant" v ON v."productId" = p.id
+  LEFT JOIN "Inventory" i ON i."variantId" = v.id
+  GROUP BY p.id`;
+
+async function stockProductIds(stock: ProductStockFilter): Promise<string[]> {
+  const cond = stock === "in" ? "sellable > 0" : stock === "low" ? `sellable BETWEEN 1 AND ${LOW}` : "sellable <= 0";
+  const rows = await prisma.$queryRawUnsafe<{ id: string }[]>(`SELECT id FROM (${SELLABLE_SQL}) s WHERE ${cond}`);
+  return rows.map((r) => r.id);
+}
+
+export async function productStockCounts() {
+  const [row] = await prisma.$queryRawUnsafe<{ in: number; low: number; out: number }[]>(
+    `SELECT count(*) FILTER (WHERE sellable > 0)::int AS "in",
+            count(*) FILTER (WHERE sellable BETWEEN 1 AND ${LOW})::int AS low,
+            count(*) FILTER (WHERE sellable <= 0)::int AS "out"
+     FROM (${SELLABLE_SQL}) s`,
+  );
+  return row ?? { in: 0, low: 0, out: 0 };
+}
+
+/** A category plus its sub-categories, so picking "Toy Vehicles" shows its cars and trucks too. */
+async function categoryAndChildren(id: string): Promise<string[]> {
+  const rows = await prisma.category.findMany({ where: { OR: [{ id }, { parentId: id }] }, select: { id: true } });
+  return rows.map((r) => r.id);
+}
+
+export type ProductFilters = {
+  q?: string;
+  status?: ProductStatus;
+  stock?: ProductStockFilter;
+  categoryId?: string;
+  attention?: ProductAttention;
+};
+
+/** The Prisma filter for the admin product list. Shared by the list, bulk edit and CSV export. */
+export async function productWhere({ q, status, stock, categoryId, attention }: ProductFilters): Promise<Prisma.ProductWhereInput> {
+  const and: Prisma.ProductWhereInput[] = [];
+  if (stock) and.push({ id: { in: await stockProductIds(stock) } });
+  if (categoryId) and.push({ categoryId: { in: await categoryAndChildren(categoryId) } });
+  if (attention === "no-photo") and.push({ images: { none: {} } });
+  if (attention === "no-price") and.push({ variants: { some: { sellingPricePaise: { lte: 100 } } } });
+  if (attention === "no-description") and.push({ description: PLACEHOLDER_DESCRIPTION });
+  return {
     ...(status ? { status } : {}),
     ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { variants: { some: { sku: { contains: q, mode: "insensitive" } } } }] } : {}),
+    ...(and.length ? { AND: and } : {}),
   };
+}
+
+export async function listProductsForAdmin({ page, ...filters }: ProductFilters & { page: number }) {
+  const where = await productWhere(filters);
   const [rows, total, counts] = await Promise.all([
     prisma.product.findMany({
       where,
@@ -85,7 +141,14 @@ export async function getProductForEdit(id: string) {
       isActive: v.isActive,
       stock: v.inventory?.onHand ?? 0,
     })),
-    images: product.images.map((i) => ({ id: i.id, url: i.imageUrl, alt: i.altText ?? "" })),
+    images: product.images.map((i) => ({
+      id: i.id,
+      url: i.imageUrl,
+      alt: i.altText ?? "",
+      publicId: i.publicId ?? undefined,
+      width: i.width ?? undefined,
+      height: i.height ?? undefined,
+    })),
   };
 }
 
@@ -96,6 +159,7 @@ function slugify(name: string) {
 /** Creates or updates a product with its variants and images in one transaction. */
 export async function saveProduct(input: ProductInput, adminId: string): Promise<{ id: string; slug: string }> {
   const slug = input.slug || slugify(input.name);
+  let removedPublicIds: string[] = [];
   try {
     const result = await prisma.$transaction(async (tx) => {
       const existing = input.id
@@ -150,7 +214,16 @@ export async function saveProduct(input: ProductInput, adminId: string): Promise
       // Images: keep order, update/create, remove the ones taken out.
       const keep = new Set<string>();
       for (const [i, image] of input.images.entries()) {
-        const fields = { imageUrl: image.url, altText: image.alt || null, sortOrder: i };
+        // A Cloudinary id only counts if the URL really is that account's photo.
+        const publicId = image.publicId && image.url.startsWith("https://res.cloudinary.com/") ? image.publicId : null;
+        const fields = {
+          imageUrl: image.url,
+          altText: image.alt || null,
+          sortOrder: i,
+          publicId,
+          width: image.width ?? null,
+          height: image.height ?? null,
+        };
         if (image.id) {
           const updated = await tx.productImage.updateMany({ where: { id: image.id, productId: product.id }, data: fields });
           if (updated.count) {
@@ -160,7 +233,12 @@ export async function saveProduct(input: ProductInput, adminId: string): Promise
         }
         keep.add((await tx.productImage.create({ data: { ...fields, productId: product.id } })).id);
       }
-      await tx.productImage.deleteMany({ where: { productId: product.id, id: { notIn: [...keep] } } });
+      const removed = await tx.productImage.findMany({
+        where: { productId: product.id, id: { notIn: [...keep] } },
+        select: { id: true, publicId: true },
+      });
+      await tx.productImage.deleteMany({ where: { id: { in: removed.map((r) => r.id) } } });
+      removedPublicIds = removed.flatMap((r) => (r.publicId ? [r.publicId] : []));
 
       await tx.auditLog.create({
         data: {
@@ -174,6 +252,8 @@ export async function saveProduct(input: ProductInput, adminId: string): Promise
       return { id: product.id, slug: product.slug, oldSlug: existing?.slug };
     });
     revalidateCatalog({ productSlugs: [result.slug, ...(result.oldSlug && result.oldSlug !== result.slug ? [result.oldSlug] : [])], categories: true, brands: true });
+    // Photos taken off the product are removed from Cloudinary too (best effort).
+    await destroyCloudinaryImages(removedPublicIds);
     return { id: result.id, slug: result.slug };
   } catch (error) {
     const err = error as { code?: string; meta?: unknown };
