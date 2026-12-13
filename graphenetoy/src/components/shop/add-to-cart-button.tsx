@@ -22,14 +22,23 @@ const base =
 const stepClass =
   "flex size-8 items-center justify-center rounded-full text-primary motion-state-change hover:bg-primary/15 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-35 disabled:hover:bg-transparent";
 
-export function AddToCartButton({ product, openBag = false }: { product: ProductCard; openBag?: boolean }) {
+export function AddToCartButton({
+  product,
+  openBag = false,
+  compact = false,
+}: {
+  product: ProductCard;
+  openBag?: boolean;
+  /** Small pill beside the price (Curated-toys-style card): "Add" / "Options", auto width. */
+  compact?: boolean;
+}) {
   const { bag, addItemToBag, changeQty } = useStorefront();
   // The saved bag is browser-only; wait for hydration so server and client HTML match.
   const hydrated = useHydrated();
 
   if (product.availability.status === "out_of_stock") {
     return (
-      <button type="button" disabled className={cn(base, "cursor-not-allowed bg-surface-container text-on-surface-variant")}>
+      <button type="button" disabled className={cn(base, compact && "sm:w-auto sm:px-4", "cursor-not-allowed bg-surface-container text-on-surface-variant")}>
         Sold out
       </button>
     );
@@ -39,10 +48,11 @@ export function AddToCartButton({ product, openBag = false }: { product: Product
     return (
       <Link
         href={`/shop/${product.slug}`}
-        className={cn(base, "xmas-cta group/cart bg-primary text-on-primary shadow-sm hover:-translate-y-0.5 hover:bg-primary/90 hover:shadow-md active:translate-y-0 active:scale-95")}
+        aria-label={compact ? `Choose options for ${product.name}` : undefined}
+        className={cn(base, compact && "sm:w-auto sm:px-4", "xmas-cta group/cart bg-primary text-on-primary shadow-sm hover:-translate-y-0.5 hover:bg-primary/90 hover:shadow-md active:translate-y-0 active:scale-95")}
       >
         <ShoppingCart className="size-4 transition-transform duration-200 group-hover/cart:-rotate-12" aria-hidden="true" />
-        Choose options
+        {compact ? "Options" : "Choose options"}
       </Link>
     );
   }
@@ -56,7 +66,10 @@ export function AddToCartButton({ product, openBag = false }: { product: Product
       <div
         role="group"
         aria-label={`${product.name} in your bag`}
-        className="relative z-10 flex h-10 w-full animate-pop-in items-center justify-between rounded-full border-2 border-primary bg-primary/10 px-0.5"
+        className={cn(
+          "relative z-10 flex h-10 animate-pop-in items-center justify-between rounded-full border-2 border-primary bg-primary/10 px-0.5",
+          compact ? "w-full sm:w-30 sm:shrink-0" : "w-full",
+        )}
       >
         <button
           type="button"
@@ -70,7 +83,7 @@ export function AddToCartButton({ product, openBag = false }: { product: Product
           <span key={qty} className="inline-block animate-pop-in type-title-md tabular-nums">
             {qty}
           </span>
-          <span className="type-label-sm max-sm:sr-only">in bag</span>
+          <span className={cn("type-label-sm", compact ? "sr-only" : "max-sm:sr-only")}>in bag</span>
         </span>
         <button
           type="button"
@@ -104,6 +117,7 @@ export function AddToCartButton({ product, openBag = false }: { product: Product
       }
       className={cn(
         base,
+        compact && "sm:w-auto sm:px-4",
         "xmas-cta group/cart bg-primary text-on-primary shadow-sm hover:-translate-y-0.5 hover:bg-primary/90 hover:shadow-md active:translate-y-0 active:scale-95",
       )}
     >
@@ -111,7 +125,7 @@ export function AddToCartButton({ product, openBag = false }: { product: Product
         className="size-4 transition-transform duration-200 group-hover/cart:-translate-y-0.5 group-hover/cart:-rotate-12"
         aria-hidden="true"
       />
-      Add to cart
+      {compact ? "Add" : "Add to cart"}
     </button>
   );
 }

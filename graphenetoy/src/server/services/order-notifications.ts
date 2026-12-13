@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
+import { giftItemLabel, readGiftPackSnapshot } from "@/modules/checkout/gift-pack";
 import { orderConfirmedTemplate } from "@/server/emails/templates";
 import { siteUrl } from "@/server/emails/layout";
 import { sendEmailNotification } from "@/server/services/notifications";
@@ -58,6 +59,7 @@ export async function sendOrderConfirmedEmail(orderId: string): Promise<NotifyRe
   };
   const methodLabels: Record<string, string> = { upi: "UPI", card: "card", netbanking: "net banking", wallet: "a wallet" };
 
+  const gift = readGiftPackSnapshot(order.giftPackSnapshot);
   await sendEmailNotification({
     templateKey: "order.confirmed",
     to: order.user.email,
@@ -77,6 +79,7 @@ export async function sendOrderConfirmedEmail(orderId: string): Promise<NotifyRe
       discountPaise: order.discountPaise,
       shippingPaise: order.shippingPaise,
       codFeePaise: order.codFeePaise,
+      giftPack: gift ? { paise: order.giftPackPaise, items: gift.items.map(giftItemLabel), message: gift.message } : null,
       totalPaise: order.totalPaise,
       paymentMethod: order.paymentMethod,
       paidWith: methodLabels[order.paymentAttempts[0]?.method ?? ""] ?? null,

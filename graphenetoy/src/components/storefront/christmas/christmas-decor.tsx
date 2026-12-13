@@ -1,7 +1,7 @@
 // Christmas test theme (ADR-031). Landing page: ChristmasDecor. Every other page with the
 // site header: ChristmasPageBand + ChristmasPageDecor (ADR-036), switched by CHRISTMAS_PAGES. Decorations are purely visual
-// (aria-hidden, no pointer events) and deterministic, so they render on the server with no
-// hydration mismatch. Styles: src/app/christmas.css. Turn off with CHRISTMAS_THEME in
+// (aria-hidden, no pointer events). The pseudo-random snow and twinkles render in the browser
+// only (AfterHydration), so they can never cause a hydration mismatch. Styles: src/app/christmas.css. Turn off with CHRISTMAS_THEME in
 // src/app/(store)/page.tsx; delete this folder and christmas.css to remove it for good.
 
 /** Snow, corner tree and the short red band on pages other than the landing page (ADR-036). */
@@ -9,6 +9,8 @@ export const CHRISTMAS_PAGES = true;
 
 // The string of lights keeps its multicolour bulbs (owner request).
 const BULB_COLORS = ["#E11D2E", "#F5B700", "#16A34A", "#2563EB", "#F472B6"];
+
+import { AfterHydration } from "./after-hydration";
 
 // Cheap deterministic "random" so server and browser agree. Integer-only hash (Math.imul,
 // unsigned shifts): identical in every JS engine, unlike Math.sin, whose last bits can differ
@@ -143,7 +145,8 @@ function GiftCart({ className }: { className: string }) {
 /** Falling snow over the whole page. */
 function Snow() {
   return (
-    <div className="xmas-snow" aria-hidden="true">
+    <AfterHydration>
+      <div className="xmas-snow" aria-hidden="true">
       {Array.from({ length: 44 }, (_, i) => {
         const size = 4 + Math.round(rand(i) * 8);
         return (
@@ -164,7 +167,8 @@ function Snow() {
           </span>
         );
       })}
-    </div>
+      </div>
+    </AfterHydration>
   );
 }
 
@@ -243,7 +247,8 @@ export function ChristmasPageBand() {
       aria-hidden="true"
       className="xmas-band pointer-events-none relative -mt-[var(--site-header-h,72px)] h-[calc(var(--site-header-h,72px)+5.5rem)] overflow-hidden md:h-[calc(var(--site-header-h,72px)+7.5rem)]"
     >
-      {/* Twinkles across the whole sky. */}
+      {/* Twinkles across the whole sky (browser only, see AfterHydration). */}
+      <AfterHydration>
       <svg viewBox="0 0 1200 160" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 size-full">
         {Array.from({ length: 30 }, (_, i) => (
           <circle
@@ -258,6 +263,7 @@ export function ChristmasPageBand() {
           />
         ))}
       </svg>
+      </AfterHydration>
       {/* Pines, pinned to each edge so phones show them too (a single cropped SVG lost them).
           Phones: only the four outermost pines per side, drawn bigger (narrower viewBox). */}
       {[
@@ -279,7 +285,7 @@ export function ChristmasPageBand() {
       ))}
       {/* Snowy ground, then the page colour. */}
       <svg viewBox="0 0 1200 160" preserveAspectRatio="none" className="absolute inset-0 size-full">
-        <path d="M0 138 Q150 124 300 136 T600 134 T900 138 T1200 130 V160 H0 Z" fill="#FFFFFF" />
+        <path d="M0 138 Q150 124 300 136 T600 134 T900 138 T1200 130 V160 H0 Z" fill="#FFFFFF" className="xmas-ground" />
         <path d="M0 148 Q200 140 400 148 T800 146 T1200 144 V160 H0 Z" fill="var(--ds-surface)" />
       </svg>
     </div>

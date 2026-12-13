@@ -1,4 +1,4 @@
-// GrapheneToy database schema (TSE-DB-001 / RFC TSE-SD-001 §7).
+// GrapheneToy database schema (TSE-DB-001 / RFC TSE-SD-001 Ã‚Â§7).
 //
 // Conventions:
 // - Monetary values are integer paise (Int) + ISO currency code. Never floats.
@@ -475,6 +475,9 @@ model Order {
   discountPaise           Int           @default(0)
   shippingPaise           Int           @default(0)
   codFeePaise             Int           @default(0)
+  /// Gift packing chosen at checkout (ADR-038): price and what to pack (box, bag, fillers, message).
+  giftPackPaise           Int           @default(0)
+  giftPackSnapshot        Json?
   taxPaise                Int           @default(0)
   totalPaise              Int
   currency                String        @default("INR")

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { MAX_LINE_QTY } from "@/modules/catalog/constants";
 
 import { PAYMENT_CHOICES } from "./constants";
+import { giftPackSchema } from "./gift-pack";
 
 const id = z.string().min(1).max(64);
 
@@ -17,6 +18,8 @@ export const placeOrderSchema = z.object({
     .max(50),
   addressId: id,
   payment: z.enum(PAYMENT_CHOICES),
+  /** Gift packing (ADR-038): option ids and a message, priced on the server. Null = no gift pack. */
+  giftPack: giftPackSchema.nullable().default(null),
   /** Random per checkout attempt, so a double click or retry returns the same order. */
   attemptKey: z.string().regex(/^[A-Za-z0-9-]{16,64}$/),
 });

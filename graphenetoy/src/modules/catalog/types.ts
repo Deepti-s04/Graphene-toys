@@ -53,6 +53,8 @@ export type ProductCard = {
   /** Across all active variants: in stock if any variant can be bought. */
   availability: Availability;
   image: ImageDto | null;
+  /** Published reviews (listing pages only; omitted elsewhere). Average to one decimal. */
+  rating?: { average: number; count: number };
 };
 
 /** A newest toy for the landing hero: public content only, no price or stock. */
