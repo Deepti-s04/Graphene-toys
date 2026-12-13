@@ -2,12 +2,13 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Heart, LoaderCircle, SearchX, ShoppingCart, X } from "lucide-react";
+import { ArrowRight, Gift, Heart, LoaderCircle, SearchX, ShoppingCart, X } from "lucide-react";
 import { useTransition } from "react";
 
 import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { AGE_LABELS, SITE_IMAGES, type SampleToy } from "@/modules/catalog/sample-toys";
+import { BuyOnAmazon } from "@/components/shop/buy-on-amazon";
+import { AGE_LABELS, type SampleToy } from "@/modules/catalog/sample-toys";
 
 import { BrowseForKid } from "./browse-for-kid";
 import { useStorefront, type AgeFilter } from "./storefront-provider";
@@ -46,13 +47,13 @@ export function FeaturedToys() {
       <div className="mb-gutter-xl flex flex-col gap-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <Image
-              src={SITE_IMAGES.curated}
-              alt=""
-              width={96}
-              height={96}
-              className="h-12 w-12 shrink-0 rounded-2xl border-2 border-amber-300 object-cover shadow-sm"
-            />
+            {/* Gift badge, as in the owner's mock-up. */}
+            <span
+              aria-hidden="true"
+              className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-400 text-amber-950 shadow-sm"
+            >
+              <Gift className="size-6" strokeWidth={1.75} />
+            </span>
             <div className="flex flex-col gap-1">
               <h2
                 data-xmas-cap="heading"
@@ -160,7 +161,8 @@ function FilterPill({ label, clearLabel, onClear }: { label: string; clearLabel:
   );
 }
 
-function ProductCard({ toy, delayMs }: { toy: SampleToy; delayMs: number }) {
+/** The Curated toys card. Also used by the /bestsellers chart. */
+export function ProductCard({ toy, delayMs }: { toy: SampleToy; delayMs: number }) {
   const { wishlist, toggleWishlist, addToBag, surpriseId } = useStorefront();
   const saved = wishlist.has(toy.id);
   const surprise = surpriseId === toy.id;
@@ -227,24 +229,29 @@ function ProductCard({ toy, delayMs }: { toy: SampleToy; delayMs: number }) {
           <p className="font-body text-body-md text-light-on-surface-variant">{toy.description}</p>
         </header>
       </div>
-      <footer className="flex items-center justify-between gap-3 border-t border-light-outline-variant/40 pt-3">
-        <span className="font-headline text-title-lg text-light-on-surface tabular-nums">{formatInr(toy.pricePaise)}</span>
-        <button
-          type="button"
-          onClick={() => startAdding(() => addToBag(toy.id))}
-          disabled={adding}
-          aria-busy={adding || undefined}
-          aria-label={`Add ${toy.name} to bag`}
-          className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary px-4 py-2 font-body text-label-lg text-light-on-primary transition-colors duration-[120ms] ease-out hover:bg-light-primary-container active:scale-95 disabled:opacity-70"
-        >
-          {adding ? (
-            <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <ShoppingCart className="size-4" aria-hidden="true" />
-          )}
-          <span>Add</span>
-        </button>
-      </footer>
+      <div className="flex flex-col gap-2.5">
+        <footer className="flex items-center justify-between gap-3 border-t border-light-outline-variant/40 pt-3">
+          <span className="font-headline text-title-lg text-light-on-surface tabular-nums">{formatInr(toy.pricePaise)}</span>
+          <button
+            type="button"
+            onClick={() => startAdding(async () => {
+            await addToBag(toy.id);
+          })}
+            disabled={adding}
+            aria-busy={adding || undefined}
+            aria-label={`Add ${toy.name} to bag`}
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary px-4 py-2 font-body text-label-lg text-light-on-primary transition-colors duration-[120ms] ease-out hover:bg-light-primary-container active:scale-95 disabled:opacity-70"
+          >
+            {adding ? (
+              <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <ShoppingCart className="size-4" aria-hidden="true" />
+            )}
+            <span>Add</span>
+          </button>
+        </footer>
+        <BuyOnAmazon name={toy.name} size="sm" />
+      </div>
     </article>
   );
 }

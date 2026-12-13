@@ -3,6 +3,10 @@ import { Instrument_Sans, Wix_Madefor_Display } from "next/font/google";
 import "./globals.css";
 // After globals.css so its colour overrides win over :root (ADR-031).
 import "./christmas.css";
+// Last: dark-theme roles and palettes override both (ADR-039).
+import "./dark.css";
+
+import { THEME_SCRIPT } from "@/components/theme/theme-script";
 
 // Christmas colour scheme on every page (ADR-031). Set to false for the everyday colours.
 const CHRISTMAS_COLORS = true;
@@ -29,12 +33,18 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
+    // suppressHydrationWarning: the theme script sets class/style on <html> before React loads.
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${wixMadeforDisplay.variable} ${instrumentSans.variable} h-full antialiased${
         CHRISTMAS_COLORS ? " theme-christmas-colors" : ""
       }`}
     >
+      <head>
+        {/* Applies the saved light/dark choice before the first paint (no flash). */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

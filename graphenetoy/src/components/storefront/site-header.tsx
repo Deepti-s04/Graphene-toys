@@ -9,14 +9,17 @@ import { cn } from "@/lib/utils";
 
 import { BrandLogo } from "./brand-logo";
 import { MegaMenuPanel, type MegaMenuId } from "./nav-mega-menu";
+import { CHRISTMAS_PAGES, ChristmasPageBand, ChristmasPageDecor } from "./christmas/christmas-decor";
 import { SearchBox } from "./search-box";
 import { useStorefront } from "./storefront-provider";
 
 /** Nav items that open a mega menu on hover (desktop). */
 const MEGA_TRIGGERS = [
   { id: "shop", label: "Shop all", kind: "bag", href: "/shop" },
-  { id: "ages", label: "Ages", kind: "chick", href: "/shop" },
-  { id: "categories", label: "Categories", kind: "block", href: "/shop" },
+  // Ages and Categories open the landing page's own sections (age chips in Curated toys,
+  // "Explore by toy type"), not /shop.
+  { id: "ages", label: "Ages", kind: "chick", href: "/#featured-toys" },
+  { id: "categories", label: "Categories", kind: "block", href: "/#toy-categories" },
   { id: "bestsellers", label: "Bestsellers", kind: "star", href: "/bestsellers" },
   { id: "gifts", label: "Gifts", kind: "gift", href: "/gifts" },
 ] as const satisfies readonly { id: MegaMenuId; label: string; kind: string; href: string }[];
@@ -32,23 +35,22 @@ const navLinkClass =
 const iconButtonClass =
   "sky-ink group/icon inline-flex size-10 items-center justify-center rounded-xl bg-light-surface-container-lowest text-light-on-surface-variant shadow-sm ring-1 ring-black/5 transition-[background-color,color,translate,box-shadow,scale] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary";
 
-export function AnnouncementBar({ showKidTested = true }: { showKidTested?: boolean }) {
-  return (
-    <div data-xmas-bar className="bg-light-primary px-4 py-2 text-center text-light-on-primary">
-      <p className="font-body text-label-sm">
-        Free shipping over ₹999 · {showKidTested ? "Kid-tested, parent-approved · " : ""}Gift-ready boxes
-      </p>
-    </div>
-  );
-}
-
 /** Pages with their own nav item. */
 type CurrentPage = "shop" | "bestsellers" | "gifts";
 /** On these pages their nav item is underlined and opens no hover menu. */
-const UNDERLINED_PAGES: readonly CurrentPage[] = ["bestsellers", "gifts"];
+const UNDERLINED_PAGES: readonly CurrentPage[] = ["shop", "bestsellers", "gifts"];
+
+/** Landing page sections that stand in for a nav item: while one is on screen, that item is
+ *  underlined and opens no hover menu (the shopper is already looking at it). */
+const LANDING_SECTIONS: readonly { id: MegaMenuId; sectionId: string }[] = [
+  { id: "ages", sectionId: "featured-toys" },
+  { id: "categories", sectionId: "toy-categories" },
+];
 
 /**
- * `current` marks the page's nav item: "shop" highlights Shop all on /shop pages; "bestsellers" and "gifts" underline theirs and turn off its hover menu.
+ * `current` marks the page's nav item: "shop", "bestsellers" and "gifts" underline theirs and turn off its hover menu.
+ * On the landing page, Ages / Categories do the same while their section is on screen.
+ * Christmas pages (ADR-036) behave the same way over their red band.
  * `transparent` (landing page): no background while at the top, so the hero's sky shows
  * through; frosted again once the page scrolls or a menu opens. Publishes its height as
  * `--site-header-h` so the hero can slide up underneath it.
@@ -66,9 +68,14 @@ export function SiteHeader({ current, transparent = false }: { current?: Current
   const [megaClosing, setMegaClosing] = useState(false);
   const [megaTop, setMegaTop] = useState(0);
   const headerRef = useRef<HTMLElement>(null);
+  // Christmas (ADR-036): on every other page the navbar is see-through over a short red sky
+  // band, like the landing page over its hero.
+  const sky = CHRISTMAS_PAGES && !transparent;
+  /** Header sits clear over a backdrop (landing hero or the Christmas band). */
+  const clear = transparent || sky;
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
-    if (!transparent) return;
+    if (!clear) return;
     const header = headerRef.current;
     const root = document.documentElement;
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -83,9 +90,33 @@ export function SiteHeader({ current, transparent = false }: { current?: Current
       observer.disconnect();
       root.style.removeProperty("--site-header-h");
     };
+  }, [clear]);
+  // Landing page: which nav item's section (Ages → Curated toys, Categories → toy types) is on
+  // screen. A section counts once it crosses the middle band of the viewport.
+  const [inSection, setInSection] = useState<MegaMenuId | null>(null);
+  useEffect(() => {
+    if (!transparent) return;
+    const visible = new Set<MegaMenuId>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const item = LANDING_SECTIONS.find((s) => s.sectionId === entry.target.id);
+          if (!item) continue;
+          if (entry.isIntersecting) visible.add(item.id);
+          else visible.delete(item.id);
+        }
+        setInSection(LANDING_SECTIONS.find((s) => visible.has(s.id))?.id ?? null);
+      },
+      { rootMargin: "-35% 0px -35% 0px" },
+    );
+    for (const { sectionId } of LANDING_SECTIONS) {
+      const el = document.getElementById(sectionId);
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
   }, [transparent]);
   /** Landing page with no menu open: clear at the top, frosted glass once scrolled. */
-  const see = transparent && !mega && !menuOpen;
+  const see = clear && !mega && !menuOpen;
   /** Icon buttons with no fill while the header is see-through. */
   const clearIcon = see && "bg-transparent shadow-none ring-0 hover:bg-white/40";
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -153,220 +184,233 @@ export function SiteHeader({ current, transparent = false }: { current?: Current
   }, []);
 
   return (
-    <header
-      ref={headerRef}
-      onPointerEnter={() => {
-        if (leaveTimer.current) clearTimeout(leaveTimer.current);
-      }}
-      onPointerLeave={(event) => {
-        if (event.pointerType !== "mouse" || !mega || megaClosing) return;
-        leaveTimer.current = setTimeout(() => closeMega(), MEGA_LEAVE_MS);
-      }}
-      onBlur={(event) => {
-        // Keyboard: close once focus moves out of the header and panel.
-        if (mega && !event.currentTarget.contains(event.relatedTarget as Node | null)) closeMega(true);
-      }}
-      data-sky-clear={see && !scrolled ? "" : undefined}
-      className={cn(
-        "sticky top-0 z-30 transition-[background-color,backdrop-filter,box-shadow] duration-300",
-        see ? "bg-transparent" : "bg-light-surface/95 shadow-sm backdrop-blur-sm",
-      )}
-    >
-      {/* Landing page, scrolled: frosted glass that fades out below the bar instead of
-          ending in a hard edge (the blur layer reaches past the header and is masked). */}
-      {transparent && (
-        <div
-          aria-hidden="true"
-          className={cn(
-            "pointer-events-none absolute inset-x-0 top-0 -bottom-10 -z-10 bg-linear-to-b from-white/45 via-white/25 to-transparent backdrop-blur-md backdrop-saturate-150 transition-opacity duration-300 [mask-image:linear-gradient(to_bottom,black_50%,transparent)]",
-            see && scrolled ? "opacity-100" : "opacity-0",
-          )}
-        />
-      )}
-      <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-5 px-gutter-md py-4 lg:px-page-margin">
-        {/* Below lg: menu button on the left, logo centred. */}
-        <button
-          type="button"
-          onClick={() => setMenuOpen(true)}
-          aria-label="Open menu"
-          aria-expanded={menuOpen}
-          aria-controls="mobile-menu"
-          className={cn(iconButtonClass, "hover:text-light-primary lg:hidden", clearIcon)}
-        >
-          <Menu className="size-5 transition-transform duration-200 ease-out group-hover/icon:scale-110" aria-hidden="true" />
-        </button>
+    <>
+      <header
+        ref={headerRef}
+        onPointerEnter={() => {
+          if (leaveTimer.current) clearTimeout(leaveTimer.current);
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType !== "mouse" || !mega || megaClosing) return;
+          leaveTimer.current = setTimeout(() => closeMega(), MEGA_LEAVE_MS);
+        }}
+        onBlur={(event) => {
+          // Keyboard: close once focus moves out of the header and panel.
+          if (mega && !event.currentTarget.contains(event.relatedTarget as Node | null)) closeMega(true);
+        }}
+        data-sky-clear={see && !scrolled ? "" : undefined}
+        data-xmas-sky={sky ? "" : undefined}
+        className={cn(
+          "sticky top-0 z-30 transition-[background-color,backdrop-filter,box-shadow] duration-300",
+          see ? "bg-transparent" : "bg-light-surface/95 shadow-sm backdrop-blur-sm",
+        )}
+      >
+        {/* Landing page, scrolled: frosted glass that fades out below the bar instead of
+            ending in a hard edge (the blur layer reaches past the header and is masked). */}
+        {clear && (
+          <div
+            aria-hidden="true"
+            className={cn(
+              "pointer-events-none absolute inset-x-0 top-0 -bottom-10 -z-10 bg-linear-to-b from-white/45 via-white/25 to-transparent backdrop-blur-md backdrop-saturate-150 transition-opacity duration-300 [mask-image:linear-gradient(to_bottom,black_50%,transparent)]",
+              see && scrolled ? "opacity-100" : "opacity-0",
+            )}
+          />
+        )}
+        <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-5 px-gutter-md py-4 lg:px-page-margin">
+          {/* Below lg: menu button on the left, logo centred. */}
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Open menu"
+            aria-expanded={menuOpen}
+            aria-controls="mobile-menu"
+            className={cn(iconButtonClass, "hover:text-light-primary lg:hidden", clearIcon)}
+          >
+            <Menu className="size-5 transition-transform duration-200 ease-out group-hover/icon:scale-110" aria-hidden="true" />
+          </button>
 
-        <Link
-          href="/#top"
-          className="group flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary max-lg:absolute max-lg:left-1/2 max-lg:-translate-x-1/2"
-        >
-          <BrandLogo size="lg" preload pop />
-          <span className="sky-ink hidden font-headline text-title-lg tracking-tight text-light-on-surface sm:inline">
-            Graphene Toys
-          </span>
-        </Link>
+          <Link
+            href="/#top"
+            className="group flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary max-lg:absolute max-lg:left-1/2 max-lg:-translate-x-1/2"
+          >
+            <BrandLogo size="lg" preload pop />
+            <span className="sky-ink hidden font-headline text-title-lg tracking-tight text-light-on-surface sm:inline">
+              Graphene Toys
+            </span>
+          </Link>
 
-        <nav aria-label="Primary" className="hidden shrink-0 items-center gap-2 lg:flex">
-          {MEGA_TRIGGERS.map((item) => {
-            const open = mega === item.id && !megaClosing;
-            // Already on this item's page: underline it, no hover menu or hover effect.
-            const here = current === item.id && UNDERLINED_PAGES.includes(item.id);
-            if (here) {
+          <nav aria-label="Primary" className="hidden shrink-0 items-center gap-2 lg:flex">
+            {MEGA_TRIGGERS.map((item) => {
+              const open = mega === item.id && !megaClosing;
+              // Already on this item's page: underline it, no hover menu or hover effect.
+              const here =
+                (current === item.id && UNDERLINED_PAGES.includes(item.id as CurrentPage)) || inSection === item.id;
+              if (here) {
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    aria-current="page"
+                    onPointerEnter={() => mega && !megaClosing && closeMega()}
+                    onFocus={() => mega && !megaClosing && closeMega()}
+                    className="sky-ink inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 font-body text-label-lg font-bold text-light-primary underline decoration-2 underline-offset-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+                  >
+                    <NavBuddy kind={item.kind} />
+                    {item.label}
+                  </Link>
+                );
+              }
               return (
                 <Link
                   key={item.id}
                   href={item.href}
-                  aria-current="page"
-                  onPointerEnter={() => mega && !megaClosing && closeMega()}
-                  onFocus={() => mega && !megaClosing && closeMega()}
-                  className="sky-ink inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 font-body text-label-lg font-bold text-light-primary underline decoration-2 underline-offset-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+                  // Hover opens the menu; a click still follows the link.
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === "mouse") openMega(item.id);
+                  }}
+                  onFocus={() => openMega(item.id)}
+                  onClick={() => closeMega(true)}
+                  aria-expanded={open}
+                  aria-controls={open ? `mega-${item.id}` : undefined}
+                  aria-current={item.id === "shop" && onShop ? "page" : undefined}
+                  className={cn(
+                    navLinkClass,
+                    ((item.id === "shop" && onShop) || open) &&
+                      "bg-light-surface-container-lowest text-light-primary shadow-sm",
+                  )}
                 >
                   <NavBuddy kind={item.kind} />
                   {item.label}
+                  <ChevronDown
+                    className={cn("size-3.5 transition-transform duration-300 ease-out", open && "rotate-180")}
+                    aria-hidden="true"
+                  />
                 </Link>
               );
-            }
-            return (
-              <Link
-                key={item.id}
-                href={item.href}
-                // Hover opens the menu; a click still follows the link.
-                onPointerEnter={(event) => {
-                  if (event.pointerType === "mouse") openMega(item.id);
-                }}
-                onFocus={() => openMega(item.id)}
-                onClick={() => closeMega(true)}
-                aria-expanded={open}
-                aria-controls={open ? `mega-${item.id}` : undefined}
-                aria-current={item.id === "shop" && onShop ? "page" : undefined}
+            })}
+          </nav>
+
+          <div className="flex items-center justify-end gap-3 lg:flex-1 lg:flex-initial">
+            <SearchBox variant="desktop" query={query} setQuery={setQuery} inputRef={searchRef} />
+
+            {/* One tidy tray for the account actions, like the Ages/Gifts buddies' toy box. */}
+            <div
+              className={cn(
+                "flex items-center gap-3 rounded-2xl px-3 py-2 transition-[background-color,box-shadow] duration-300 sm:gap-4 sm:px-4",
+                see ? "bg-transparent" : "bg-light-surface-container-low shadow-sm",
+              )}
+            >
+              <button
+                type="button"
+                aria-label={`Open favourites, ${wishlist.size} saved`}
+                aria-haspopup="dialog"
+                onClick={openFavourites}
                 className={cn(
-                  navLinkClass,
-                  ((item.id === "shop" && onShop) || open) &&
-                    "bg-light-surface-container-lowest text-light-primary shadow-sm",
+                  iconButtonClass,
+                  "relative hover:text-light-secondary",
+                  clearIcon,
+                  favouritesOpen && "bg-rose-100 text-light-secondary ring-rose-200",
                 )}
               >
-                <NavBuddy kind={item.kind} />
-                {item.label}
-                <ChevronDown
-                  className={cn("size-3.5 transition-transform duration-300 ease-out", open && "rotate-180")}
+                <Heart
+                  key={String(favouritesOpen)}
+                  className={cn(
+                    "size-5 transition-transform duration-200 ease-out group-hover/icon:scale-110",
+                    favouritesOpen && "animate-cart-bump fill-current",
+                  )}
+                  aria-hidden="true"
+                />
+                {wishlist.size > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] animate-pop-in items-center justify-center rounded-full bg-light-secondary px-1 font-mono text-[11px] text-light-on-secondary tabular-nums ring-2 ring-light-surface-container-lowest">
+                    {wishlist.size}
+                  </span>
+                )}
+              </button>
+
+              <Link
+                href="/account"
+                aria-label="My account"
+                className={cn(iconButtonClass, "hidden hover:text-light-primary lg:inline-flex", clearIcon)}
+              >
+                <UserRound
+                  className="size-5 transition-transform duration-200 ease-out group-hover/icon:-translate-y-0.5"
                   aria-hidden="true"
                 />
               </Link>
-            );
-          })}
-        </nav>
 
-        <div className="flex items-center justify-end gap-3 lg:flex-1 lg:flex-initial">
-          <SearchBox variant="desktop" query={query} setQuery={setQuery} inputRef={searchRef} />
-
-          {/* One tidy tray for the account actions, like the Ages/Gifts buddies' toy box. */}
-          <div
-            className={cn(
-              "flex items-center gap-3 rounded-2xl px-3 py-2 transition-[background-color,box-shadow] duration-300 sm:gap-4 sm:px-4",
-              see ? "bg-transparent" : "bg-light-surface-container-low shadow-sm",
-            )}
-          >
-            <button
-              type="button"
-              aria-label={`Open favourites, ${wishlist.size} saved`}
-              aria-haspopup="dialog"
-              onClick={openFavourites}
-              className={cn(
-                iconButtonClass,
-                "relative hover:text-light-secondary",
-                clearIcon,
-                favouritesOpen && "bg-rose-100 text-light-secondary ring-rose-200",
-              )}
-            >
-              <Heart
-                key={String(favouritesOpen)}
+              <button
+                type="button"
+                onClick={openBag}
+                aria-label={`Open bag, ${bagCount} ${bagCount === 1 ? "item" : "items"}`}
                 className={cn(
-                  "size-5 transition-transform duration-200 ease-out group-hover/icon:scale-110",
-                  favouritesOpen && "animate-cart-bump fill-current",
-                )}
-                aria-hidden="true"
-              />
-              {wishlist.size > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] animate-pop-in items-center justify-center rounded-full bg-light-secondary px-1 font-mono text-[11px] text-light-on-secondary tabular-nums ring-2 ring-light-surface-container-lowest">
-                  {wishlist.size}
-                </span>
-              )}
-            </button>
-
-            <Link
-              href="/account"
-              aria-label="My account"
-              className={cn(iconButtonClass, "hidden hover:text-light-primary lg:inline-flex", clearIcon)}
-            >
-              <UserRound
-                className="size-5 transition-transform duration-200 ease-out group-hover/icon:-translate-y-0.5"
-                aria-hidden="true"
-              />
-            </Link>
-
-            <button
-              type="button"
-              onClick={openBag}
-              aria-label={`Open bag, ${bagCount} ${bagCount === 1 ? "item" : "items"}`}
-              className={cn(
-                iconButtonClass,
-                "relative bg-light-primary text-light-on-primary ring-0 shadow-sky-700/25 hover:bg-light-primary-container hover:text-light-on-primary",
-                see && "bg-transparent text-light-on-surface-variant shadow-none hover:bg-white/40 hover:text-light-primary",
-              )}
-            >
-              <ShoppingBag
-                className="size-5 transition-transform duration-200 ease-out group-hover/icon:-rotate-12"
-                aria-hidden="true"
-              />
-              <span
-                key={bagBump}
-                className={cn(
-                  "absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-amber-300 px-1 font-mono text-[11px] text-amber-950 tabular-nums ring-2 ring-light-surface-container-lowest",
-                  bagBump > 0 && "animate-cart-bump",
+                  iconButtonClass,
+                  "relative bg-light-primary text-light-on-primary ring-0 shadow-sky-700/25 hover:bg-light-primary-container hover:text-light-on-primary",
+                  see && "bg-transparent text-light-on-surface-variant shadow-none hover:bg-white/40 hover:text-light-primary",
                 )}
               >
-                {bagCount}
-              </span>
-            </button>
+                <ShoppingBag
+                  className="size-5 transition-transform duration-200 ease-out group-hover/icon:-rotate-12"
+                  aria-hidden="true"
+                />
+                <span
+                  key={bagBump}
+                  className={cn(
+                    "absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-amber-300 px-1 font-mono text-[11px] text-amber-950 tabular-nums ring-2 ring-light-surface-container-lowest",
+                    bagBump > 0 && "animate-cart-bump",
+                  )}
+                >
+                  {bagCount}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Desktop mega menu, drops down from the header's bottom edge. */}
-      {mega && (
-        <div className="hidden lg:block">
-          <MegaMenuPanel
-            id={mega}
-            closing={megaClosing}
-            top={megaTop}
-            onNavigate={() => closeMega(true)}
-            onEmptyHover={() => !megaClosing && closeMega()}
-          />
-        </div>
-      )}
-
-      {/* Portalled to <body>: the header's backdrop blur would otherwise clip a fixed overlay. */}
-      {menuOpen &&
-        createPortal(
-          <MobileMenu
-            onClose={() => setMenuOpen(false)}
-            onShop={onShop}
-            current={current}
-            query={query}
-            setQuery={setQuery}
-            savedCount={wishlist.size}
-            onSaved={openFavourites}
-          />,
-          document.body,
+        {/* Desktop mega menu, drops down from the header's bottom edge. Hidden once the page has
+            scrolled onto that menu's own landing section. */}
+        {mega && mega !== inSection && (
+          <div className="hidden lg:block">
+            <MegaMenuPanel
+              id={mega}
+              closing={megaClosing}
+              top={megaTop}
+              onNavigate={() => closeMega(true)}
+              onEmptyHover={() => !megaClosing && closeMega()}
+            />
+          </div>
         )}
-    </header>
+
+        {/* Portalled to <body>: the header's backdrop blur would otherwise clip a fixed overlay. */}
+        {menuOpen &&
+          createPortal(
+            <MobileMenu
+              onClose={() => setMenuOpen(false)}
+              onShop={onShop}
+              current={current}
+              query={query}
+              setQuery={setQuery}
+              savedCount={wishlist.size}
+              onSaved={openFavourites}
+            />,
+            document.body,
+          )}
+      </header>
+      {/* Christmas (ADR-036): every page but the landing page gets a short red sky under the
+          see-through navbar, snow and a tree. */}
+      {sky && (
+        <>
+          <ChristmasPageBand />
+          <ChristmasPageDecor />
+        </>
+      )}
+    </>
   );
 }
 
 const MENU_LINKS = [
   { href: "/shop", label: "Shop all", kind: "bag" },
-  { href: "/shop", label: "Ages", kind: "chick" },
-  { href: "/shop", label: "Categories", kind: "block" },
+  { href: "/#featured-toys", label: "Ages", kind: "chick" },
+  { href: "/#toy-categories", label: "Categories", kind: "block" },
   { href: "/bestsellers", label: "Bestsellers", kind: "star" },
   { href: "/gifts", label: "Gifts", kind: "gift" },
 ] as const;

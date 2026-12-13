@@ -1,17 +1,14 @@
 import "../christmas.css";
 
 import { BagDrawer, ActionToast } from "@/components/storefront/bag-drawer";
-import { CollectionShowcase } from "@/components/storefront/browse-sections";
+import { CollectionShowcase, ToyCategories } from "@/components/storefront/browse-sections";
 import { ChristmasDecor } from "@/components/storefront/christmas/christmas-decor";
 import { ChristmasHeroBackdrop } from "@/components/storefront/christmas/christmas-hero-backdrop";
 import { FeaturedToys } from "@/components/storefront/featured-toys";
 import { Hero } from "@/components/storefront/hero";
 import { PlayMarquee } from "@/components/storefront/play-marquee";
 import { ReviewWheel } from "@/components/storefront/review-wheel";
-import {
-  AnnouncementBar,
-  SiteHeader,
-} from "@/components/storefront/site-header";
+import { SiteHeader } from "@/components/storefront/site-header";
 import { SiteFooter } from "@/components/storefront/site-footer";
 import {
   Reveal,
@@ -41,8 +38,6 @@ export default function HomePage() {
           )}
         >
           {CHRISTMAS_THEME && <ChristmasDecor />}
-          {/* Christmas: the navbar sits on the red sky like the reference; free shipping moves above the footer. */}
-          {!CHRISTMAS_THEME && <AnnouncementBar />}
           <SiteHeader transparent />
           <main id="top" className="flex-1">
             <Hero backdrop={CHRISTMAS_THEME ? <ChristmasHeroBackdrop /> : undefined} />
@@ -52,12 +47,15 @@ export default function HomePage() {
             <Reveal>
               <FeaturedToys />
             </Reveal>
+            {/* Navbar "Categories" scrolls here (ADR-035). */}
+            <Reveal>
+              <ToyCategories />
+            </Reveal>
             <Reveal>
               <CollectionShowcase />
             </Reveal>
             <ReviewWheel />
           </main>
-          {CHRISTMAS_THEME && <AnnouncementBar />}
           <SiteFooter />
           <BagDrawer />
           <ActionToast />

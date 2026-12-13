@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { ShopProductCard, ShopProductCardSkeleton } from "@/components/shop/shop-product-card";
 import { ActionToast, BagDrawer } from "@/components/storefront/bag-drawer";
 import { SiteFooter } from "@/components/storefront/site-footer";
-import { AnnouncementBar, SiteHeader } from "@/components/storefront/site-header";
+import { SiteHeader } from "@/components/storefront/site-header";
 import { StorefrontProvider } from "@/components/storefront/storefront-provider";
 import { listProducts } from "@/modules/catalog/service";
 
@@ -24,7 +24,6 @@ export default function NewArrivalsPage() {
   return (
     <StorefrontProvider>
       <div className="flex min-h-screen flex-col bg-surface text-on-surface">
-        <AnnouncementBar />
         <SiteHeader />
         <main className="mx-auto w-full max-w-page flex-1 px-page-margin-mobile pt-gutter-lg pb-section md:px-page-margin">
           <header className="mb-gutter-lg flex flex-wrap items-end justify-between gap-gutter-md">

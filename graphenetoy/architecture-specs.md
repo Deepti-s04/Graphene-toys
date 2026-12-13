@@ -95,6 +95,8 @@ _Last updated: 2026-12-08_
 - Done: Admin area at `/admin` (ADR-019): dashboard, orders, inventory, products, reviews. One admin role.
 - Done: Kids' play profiles on `/account` (ADR-028): name + date of birth, age worked out on every visit, two cards per row, gender (migration `017_kid_gender`, ADR-029). Migration `016_kid_profiles`.
 - Done: Header search with suggestions and fuzzy name/type matching (ADR-032). Migration `018_fuzzy_search` (pg_trgm).
+- Done: Gift packing at checkout (ADR-038): box, carry bag, filler, chocolates, stickers, extras, message. Migration `019_gift_pack`. Prices are placeholders.
+- Done: Dark theme (ADR-039): Light / Dark / Match my device on My account, saved on the device.
 - Not started: Live Neon DB provisioning, Docker Compose, CI, 2Factor SMS wiring, `/terms` and `/privacy` pages.
 
 ## Next Steps (M1 — Foundation)
@@ -132,7 +134,7 @@ Exit criteria (RFC §16.2): local one-command setup; migrations run; CI green.
 - [ ] Refund flow for `payment.captured_without_stock` audit entries (paid after the hold expired and sold out).
 - [ ] Address book on `/account` (edit/delete/default); COD cancellation before shipping (policy says allowed).
 - [ ] Favourites saved to the account (wishlist table, TSE-DB-001 §12) and a "Saved toys" view; today they live on the device.
-- [ ] Ratings on `/shop` cards (average + count from `Review`).
+- [x] Ratings on `/shop` cards (average + count from `Review`).
 - [ ] Admin: category and brand CRUD (products/variants are done), refunds, shipments (Delhivery), customers list.
 - [ ] Image upload via Cloudinary adapter (admin product form takes image links until then).
 - [ ] Search at scale: stored `searchVector` column (trigger-maintained) + GIN index, once
@@ -862,7 +864,7 @@ Template:
 - **Why:** Project owner request: bestsellers by most sold, ratings and reviews together.
 - **2026-12-11, layout (owner mock-up):** Curated toys header: title left, a "Shop for a kid" pill (kids' initials + "+", menu of names with age band, "Add a kid profile" → `/account`) top right; age chips in one row underneath. One kid: "Shop for <name>".
 
-### ADR-034 — Coupons and offers
+### ADR-040 — Coupons and offers
 
 - **Decision:** `Coupon` and `CouponRedemption` tables (migrations 019, 020). Shoppers type a code or tap a listed offer in the checkout summary; the account page's Gift cards section lists offers with a Copy button. Rules live in `src/modules/coupons/rules.ts` (pure): percent or flat, optional cap, minimum items subtotal, start/expiry, total and per-shopper limits, first-order-only. The discount comes off the items subtotal; shipping and the COD fee are unchanged (free-shipping threshold still uses the pre-discount subtotal). One coupon per order.
 - **Server authority:** the browser sends only a code. `placeOrder` re-prices, re-checks the code, and inside the order transaction locks the coupon row, re-checks, writes a `CouponRedemption` and bumps `usedCount`, so two checkouts can't take the last use. The use is given back (`releaseCoupon`) when the order times out, Razorpay setup fails, a paid order is cancelled for lack of stock, or an admin cancels it. Order stores `discountPaise` and `couponCodeSnapshot`. The code is part of the idempotency fingerprint.
@@ -870,7 +872,7 @@ Template:
 - **Seeded (SQL, in migration 019):** FIRST5 (5% off a first order, up to ₹250; backs the welcome card), PLAY100 (₹100 off ₹799+), TOY10 (10% off ₹1,999+, up to ₹400).
 - **Not built:** admin screens for creating coupons (use SQL until then), per-category/product coupons, stacking, refunds returning coupon uses. Owner to confirm the policy numbers above.
 
-### ADR-035 — Product photos on Cloudinary
+### ADR-041 — Product photos on Cloudinary
 
 - **Decision:** Admin uploads photos straight from the browser to Cloudinary using a signature made by the `signImageUploadAction` Server Action (admin only; `src/server/providers/cloudinary.ts`, no SDK). `ProductImage` stores Cloudinary's `secure_url` (`imageUrl`), `publicId`, `width` and `height` (columns already existed, no migration). Folder `graphene-toys/products`; JPG/PNG/WebP/AVIF, up to 10 MB each.
 - **Delivery:** `images.loaderFile` (`src/lib/image-loader.ts`) makes every `next/image` ask Cloudinary's CDN for `f_auto,q_auto,c_limit,w_<width>`, so our server does no image work. Non-Cloudinary paths (photos still in `/public`) are served as they are, unoptimised.
@@ -878,15 +880,158 @@ Template:
 - **Env:** `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` (server only). Without them the uploader shows a friendly error and pasting a link still works.
 - **Not done:** moving the existing `/images/toys/*` photos to Cloudinary.
 
-### ADR-036 — Cash on Delivery takes a 10% online advance
+### ADR-042 — Cash on Delivery takes a 10% online advance
 
 - **Decision:** Client rule (owner, 2026-12-12): a COD order pays `COD_ADVANCE_PERCENT` = 10% of its total online up front; the rest is collected on delivery. The total still includes shipping and the ₹49 COD fee, and the ₹5,000 cap is unchanged. Advance = max(₹1, ceil(10% of total)). New column `Order.advancePaise` (migration 021); `priceOrder` returns `advancePaise` and `dueOnDeliveryPaise`.
 - **Flow:** a COD order now behaves like an online order for its advance: stock reserved, status `PENDING_PAYMENT`, Razorpay order for the advance only (`chargePaise`), confirmed by the existing verify/webhook path, which also handles expiry and release. `paymentMethod` stays `COD`. The shopper sees "Pay ₹X & place order", a pay-now / pay-on-delivery split in the summary, on the success page and in the confirmation email. Admin sees the amount to collect and the advance payment.
 - **Without Razorpay:** development places plain COD (no advance) so the flow can be tried without keys; production refuses COD with `SERVICE_UNAVAILABLE`.
 - **Open:** whether the ₹49 COD fee should stay now that there is an advance; refunding the advance when a COD order is cancelled or refused on delivery (no refund flow yet, admin cancel of an advance-paid order is blocked until refunds exist); whether the advance is refundable on refusal.
 
-### ADR-037 — Admin bulk product editing and coupon management
+### ADR-043 — Admin bulk product editing and coupon management
 
 - **Bulk edit:** the product list has tick boxes and a toolbar (category, price/MRP, publish, drafts, archive) for the ticked rows or, via "Select all N matching", for every product the current filters show (up to 2,000). Publishing skips toys with no photo, a ₹1 placeholder price, no active option, or still in "Uncategorised", and reports why. Price applies to every option of a toy. One `AuditLog` row per bulk action (`src/modules/admin/bulk.ts`).
 - **CSV:** `GET /admin/products/export` (admin only, same filters as the list) downloads one row per option (`sku, name, category, price, mrp, status, description, age_min, age_max, stock`). Import (`importProductsAction`) matches rows by SKU, leaves empty cells alone, validates every row, and first runs as a preview that is rolled back; "Apply" runs it for real. `stock` and `name` are read-only in the file. Cells starting with `= + - @` are escaped on export.
-- **Coupons:** `/admin/coupons` lists, creates, edits, pauses/resumes and (if never used) deletes coupons, with uses, discount given away and recent redemptions. Dates are entered in India time. A used code can't be renamed or deleted, only paused, and the usage limit can't go below uses so far. Checkout logic is unchanged (ADR-034).
+- **Coupons:** `/admin/coupons` lists, creates, edits, pauses/resumes and (if never used) deletes coupons, with uses, discount given away and recent redemptions. Dates are entered in India time. A used code can't be renamed or deleted, only paused, and the usage limit can't go below uses so far. Checkout logic is unchanged (ADR-040).
+
+- **2026-12-11, Curated toys badge and hover (owner request):** the section's photo badge is replaced by the mock-up's gift icon in a gold rounded square. Inside `#featured-toys` nothing turns green on hover: gradient buttons deepen instead of sliding to green, other button hovers are deep red `#8e0909`, heart hover is red.
+
+### ADR-034 — Gradient shopping buttons site-wide; "Buy on Amazon" on every product
+- **Date:** 2026-12-12 · **Status:** Accepted · Extends ADR-031
+- **Decision:**
+  - **Buttons:** the Curated toys red-to-green gradient is now a shared class, `.xmas-cta` (`christmas.css`, active
+    under `.theme-christmas-colors`; does nothing when the colours are off). Hovering deepens the colour. Disabled buttons keep their grey.
+    Used on `/shop` cards (Add to cart, and Choose options, which is now filled), the filters' "Show N toys", the
+    current pagination page, "See all toys", product-page Add to cart, hero Shop now, the mega-menu CTAs, "Meet
+    all toys", Gifts CTA, bag-drawer checkout, and the bestsellers chart.
+  - **Buy on Amazon** (`src/components/shop/buy-on-amazon.tsx`): on `/shop` and `/new-arrivals` cards, the product page buy
+    box, landing Curated toys cards and the `/bestsellers` chart. Products have no stored Amazon listing, so it
+    opens an Amazon India search for the toy's name in a new tab (`amazonUrl()`). Swap in a per-product URL
+    field (migration + admin form) once the owner has listing links.
+  - **`/bestsellers` chart:** each card now has Add to cart (same `addToBag` as the landing page) and Buy on
+    Amazon; the name is a stretched link so the whole card still opens the toy. "Shop every toy" is a button.
+    The falling-cards scene is unchanged.
+- **Why:** Project owner request.
+- **2026-12-12, later (owner request):** Buy on Amazon is white (grey border, dark text) so it reads on every card.
+  Header mega menus (Shop all, Ages, Categories, Bestsellers, Gifts) are now only as tall as their content, with a
+  rounded shadow edge; the page below is dimmed and blurred (overlay portalled to `<body>`, since the header's
+  backdrop blur would block it). Moving the pointer off the panel onto that overlay rolls the menu up.
+  Supersedes ADR-021's "panel covers the page / closes on empty panel space".
+
+### ADR-035 — Bulk checkout; mixed gift orders; Ages/Categories go to landing sections
+- **Date:** 2026-12-12 · **Status:** Accepted · Supersedes ADR-022's "display only" pricing
+- **Bulk checkout (owner request):** checkout now charges the ADR-022 tiers. The tier comes from the **total number
+  of toys in the order, any mix** (10+ 10%, 25+ 15%, 50+ 20%, 100+ 25%). `priceOrder` (server and browser share it)
+  prices every line at the tier's bulk unit price (`bulkUnitPaise`, rounded down to the rupee) and returns
+  `discountPaise`, `merchandisePaise`, `units`, `bulkTier`; any tier ships free; COD limit and free-shipping
+  threshold use the discounted amount. `placeOrder` stores it in `Order.discountPaise` (column already existed, no
+  migration); order items keep the regular unit price. Shown on checkout ("Bulk discount · <tier>", plus "Add N more
+  toys for X% off" when within 5), success page, admin order page and the order-confirmed email.
+  - `MAX_LINE_QTY` 10 → 500 (bag, product page, checkout schema); stock is still the real cap. Bag storage cap follows it.
+  - Other tier perks (tags, wrapping, priority dispatch) are fulfilled by hand; not tracked on the order yet.
+  - Applies to every order with 10+ toys, not only ones started on `/gifts`. Tiers still need the owner's final numbers.
+- **`/gifts` builder:** pick any number of toys, each with its own quantity (type or step); occasion chips and the
+  ladder spread a total across the picked toys. Summary lists the mix, tier, discount, shipping and total from
+  `priceOrder`. "Bulk checkout" adds the mix to the bag and opens `/checkout`; "Add all to bag" opens the bag. Every
+  toy has Buy on Amazon. `addToBag(id, { quantity, openBag, silent })` now takes a quantity and returns whether it added.
+- **Bestsellers falling cards:** each card has Add to cart (icon) and an Amazon button; name is a stretched link.
+- **Navbar:** Ages → `/#featured-toys` (age chips), Categories → `/#toy-categories` ("Explore by toy type",
+  re-added to the landing page after Curated toys). Shop all on `/shop` is underlined with no hover menu, like
+  Bestsellers and Gifts. On the landing page, while Curated toys / toy types is on screen (IntersectionObserver,
+  middle 30% of the viewport), Ages / Categories are underlined and open no hover menu.
+- **Why:** Project owner request.
+
+### ADR-036 — Christmas on every page; free-shipping bar removed
+- **Date:** 2026-12-12 · **Status:** Accepted · Extends ADR-031
+- **Decision (owner request):**
+  - Every page with the site header except the landing page (shop, product, new arrivals, bestsellers, gifts,
+    account, checkout, success) gets, from `SiteHeader` itself (`!transparent`): a short red band under the navbar
+    (`ChristmasPageBand`: the hero sky's gradient, `.xmas-band`, 96px / 128px md+, twinkling gold and white dots,
+    green paper-cut pines at both ends, snowy ground fading into the page, "Merry Christmas ✦ Happy gifting"),
+    the same snowfall as the landing page, and the corner tree + gift cart (md+). Decorative, `aria-hidden`,
+    no pointer events; reduced motion hides snow and stops the rest.
+  - Switch: `CHRISTMAS_PAGES` in `src/components/storefront/christmas/christmas-decor.tsx`.
+  - `AnnouncementBar` (free shipping line) removed from every page, and its `data-xmas-bar` style. Free shipping
+    is still shown at checkout.
+- **Why:** Project owner request.
+- **2026-12-12, later (owner request):** on those pages the navbar is see-through over the band, like the landing
+  page (white text/icons at the top, `data-xmas-sky` + `data-sky-clear`; frosted glass and dark text once scrolled).
+  The band starts at the very top (pulled up by `--site-header-h`), is header height + 56px (80px md+), has no
+  text, and its green pines rise up behind the navbar at both ends.
+- **2026-12-12, trees lower (owner request):** pines were covering the navbar. Now at most 84/160 of the band
+  (they stop below the navbar's content), and the band is header height + 88px (120px md+).
+- **2026-12-12, sleigh timing (owner request, ADR-031 hero):** Santa's sleigh stays hidden until the hero
+  headline's three words finish rolling (the last reel sets `data-words-rolled` on the hero section), then glides in
+  over 5.5s (was 2.6s) and floats on a 7s cycle (was 4.5s). Reduced motion: shown in place.
+- **2026-12-12, bestsellers cards (owner request, ADR-034):** the `/bestsellers` chart now uses the landing page's
+  Curated toys card (`ProductCard`, exported from `featured-toys.tsx`: favourites heart, rating, Add, Buy on Amazon),
+  with the rank medal on its corner. The chart no longer shows "· N sold". The falling cards get the same heart.
+- **2026-12-12, phones (owner request, ADR-036):** the band's pines are two SVGs pinned to the left and right
+  edges (`meet`), so phones show them; the single cropped (`slice`) SVG had cut them off.
+- **2026-12-12, `/bestsellers` on phones (owner request, ADR-021/033):** below `lg` (1024px) the falling-cards
+  scene is not mounted (and "Drop them again" is hidden); the header menu's podium (`BestsellerPodium`: steps rise,
+  toys pop up 3rd → 2nd → 1st, crown and confetti) shows instead. Laptops unchanged. The chart below is the same.
+- **2026-12-12, hydration fix:** snow and the band's twinkles render only in the browser after hydration
+  (`AfterHydration`, `christmas/after-hydration.tsx`); `rand()` is an integer hash. Server HTML has no snow, so it
+  can never mismatch. Decorative and `aria-hidden`, so nothing is lost for SEO or screen readers.
+- **2026-12-12, shop cards (owner request, ADR-014/034):** `ShopProductCard` (`/shop`, `/new-arrivals`, checkout extras,
+  "more like this") now looks like the Curated toys card: rounded card, photo with a favourites heart
+  (`card-favourite-button.tsx`, saved under the product id with its details, same as the product page heart), age +
+  rating, name, description, price beside a compact Add / Options / stepper (`AddToCartButton compact`; full width
+  under the price on phones), then Buy on Amazon. `listProducts` adds `rating` (published reviews: average to one
+  decimal + count, one grouped query per page); cards without reviews show the brand. Resolves the M2 item
+  "Ratings on `/shop` cards".
+
+### ADR-037 — Welcome gift pack: reseal animation, reopen by swipe or drag
+- **Date:** 2026-12-12 · **Status:** Accepted · Extends ADR-024
+- **Fix:** "Pack it up again" did nothing because the dropped-away (invisible) pack body still covered the buttons;
+  it no longer takes pointer events once opened.
+- **Reseal (owner request):** plays the opening backwards (pack rises back, card lifts and slides in, flap springs
+  back on), then a shine sweeps across, the pack squishes and a gold ★ seal stamps onto the strip (~2s). The pack
+  can then be torn open again by swiping (touch) or dragging (mouse); the strip says "Swipe" on touch screens
+  (`pointer-coarse`). The seal tears off with the flap. Reduced motion: instant.
+- **Why:** Project owner request.
+- **2026-12-12, bigger pines on phones (owner request, ADR-036):** below `md` each side shows only its four outermost
+  pines in a narrower viewBox (240 wide instead of 360), so they draw about 1.5× bigger. Tablets/laptops unchanged.
+
+### ADR-038 — Gift packing at checkout
+- **Date:** 2026-12-13 · **Status:** Accepted (placeholder prices: confirm with the owner)
+- **Decision (owner request):** `/checkout` has a "Make it a gift" switch under Review items (`gift-pack-section.tsx`).
+  When on, the whole order is packed as one gift pack. The shopper picks a gift box (required: kraft, festive red &
+  gold, keepsake chest), and optionally a carry bag (paper, jute, fabric tote), shredded filler (free, 4 colours),
+  chocolates (mini, assorted, sugar-free), stickers (sheet, book, puffy), any number of extras (greeting card free,
+  name tag, balloons, confetti, bubble wand, mini crayons, temporary tattoos), a message (≤200 chars) and "Hide prices
+  in the box" (on by default).
+  - Options and prices live only in `src/modules/checkout/gift-pack.ts`. The browser sends option ids, the message and
+    the flag (`placeOrderSchema.giftPack`, Zod enums); the server prices them again (rule 5). `priceOrder` takes the
+    gift-pack price as a third argument: added to the total and to the COD limit, not bulk-discounted, not counted
+    toward free shipping. The gift pack is part of the idempotency fingerprint.
+  - Migration `019_gift_pack`: `Order.giftPackPaise` (≥0) and `Order.giftPackSnapshot` (JSON: items with group,
+    label and price, message, hidePrices, total) so packers see exactly what was bought.
+  - Shown in the checkout summary ("Gift pack"), on `/checkout/success`, on the admin order page (a "Gift pack" card
+    with the packing list, message and the no-prices instruction) and in the order-confirmed email.
+  - Gift items are not stock-tracked; they are packed by hand. Chocolates are food: confirm FSSAI/packaging rules
+    and summer heat handling with the owner before selling them.
+- **Why:** Project owner request.
+- **2026-12-13, quantities (owner request):** every gift option (boxes included) has its own quantity (Add, then − n + or type, 0–200). At least one box is required; with 2+ boxes an optional "how to split" note (≤300 chars) appears. The browser sends `{ id, quantity }[]` (option ids are now unique across groups: `box-*`, `bag-*`, `shred-*`, `choc-*`, `stk-*`, `x-*`); the snapshot stores unit price, quantity and line total per item, plus the note. Admin order page shows `× qty` per line and the split note.
+
+### ADR-039 — Dark theme for the whole site
+- **Date:** 2026-12-13 · **Status:** Accepted
+- **Decision (owner request):** My account has an "Appearance" section (`appearance-settings.tsx`, also in the
+  account nav): Light, Dark or Match my device. Default is Light (the site was designed light first).
+  - **Saved on the device** (`localStorage` key `graphene:theme`), not on the account, so it works signed out
+    and needs no migration. Applied as `<html class="dark">` by an inline `<head>` script
+    (`src/components/theme/theme-script.ts`) before the first paint, so there is no flash; it follows the
+    device setting live for "Match my device" and syncs other tabs. `<html>` has `suppressHydrationWarning`
+    because that script changes its class before React loads. `useTheme()` / `setTheme()` in `theme.ts`.
+  - **Colours** (`src/app/dark.css`, imported last in the root layout): everyday dark roles were already in
+    `globals.css` (`.dark`, ADR-010). New: dark Christmas roles (`.dark.theme-christmas-colors`: warm near-black
+    surfaces, same reds and gold) and the landing mix (`.dark .theme-christmas`). Tailwind palettes used for
+    tints (amber, rose, sky, emerald, violet …) are mirrored in dark: shades 50–300 become dark tints, 400–600
+    stay as fills, 700–950 become light text shades; generated by `scripts/gen-dark-palettes.mjs`.
+    `bg-white` cards follow the surface (decorations marked `aria-hidden` stay white). The red hero, the
+    Christmas band and the black footer are unchanged.
+- **Why:** Project owner request.
+- **2026-12-13, backgrounds (owner request):** dark backgrounds are a warm "Christmas night" cocoa-charcoal (page `#15110f`, cards `#1e1916`, panels `#241e1b`, raised `#2d2622`; text `#f5ece6`), lighter as they rise so cards look lifted. Fixed the landing page staying light: its `.theme-christmas` wrapper re-declares the light surfaces and palettes, so `.dark .theme-christmas` now repeats every dark role and palette. Hero snow hills and the page band's ground become moonlit snow; the red hero keeps its light headline chips (`.dark .theme-christmas .sky-scope`).
+- **2026-12-13, Santa and search (owner request, ADR-031/032):** the hero's white sleigh silhouette is now a colourful Santa (red coat, white beard, hat, belt) in a red-and-gold sleigh with three wrapped presents, pulled by two brown reindeer (Rudolph's red nose leads), placed beside the headline clear of the bells. The desktop header search rests compact (128px, 288px on 2xl) and widens to 26rem over the menu while focused, so the menu is never pushed off the row.
+
+> **Merge note (2026-12-13):** Deepti's `main` (PR #7, #8) was merged except the parts that conflict with coupons (ADR-040) and the COD advance (ADR-042): ADR-035 bulk-order tiers and ADR-038 gift packing are **documented above but not wired into checkout yet**. Her `019_gift_pack` migration, the `priceOrder` / `placeOrder` / email / admin-order changes for them, and `gifts-experience.tsx` were left out. `gift-pack.ts`, `gift-pack-section.tsx` and `gifting/bulk.ts` are present but unused. Both features discount or add to the same order totals as coupons, so they need one combined pricing design (bulk discount + coupon + gift pack + COD advance) before being merged.

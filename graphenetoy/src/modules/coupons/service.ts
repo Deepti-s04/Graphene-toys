@@ -9,7 +9,7 @@ import { checkCoupon, normalizeCouponCode, type CouponShopper } from "./rules";
 import type { AppliedCoupon, Offer } from "./types";
 
 /**
- * Coupons (ADR-034). A shopper types a code (or taps an offer); the server re-prices the
+ * Coupons (ADR-040). A shopper types a code (or taps an offer); the server re-prices the
  * bag from the database and checks the rules in `rules.ts`. A use is *reserved* when the
  * order is created and given back if that order is cancelled or times out, so two
  * checkouts can't both take the last use (the coupon row is locked while counting).

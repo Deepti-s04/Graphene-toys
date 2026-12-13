@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { AccountNav } from "@/components/account/account-nav";
+import { AppearanceSettings } from "@/components/account/appearance-settings";
 import { HoloGiftPack } from "@/components/account/holo-gift-pack";
 import { CopyCodeButton } from "@/components/account/copy-code-button";
 import { KidProfiles } from "@/components/account/kid-profiles";
@@ -11,11 +12,11 @@ import { ContactForm, FaqList } from "@/components/account/help-and-contact";
 import { ProfileForm } from "@/components/account/profile-form";
 import { ActionToast, BagDrawer } from "@/components/storefront/bag-drawer";
 import { SiteFooter } from "@/components/storefront/site-footer";
-import { AnnouncementBar, SiteHeader } from "@/components/storefront/site-header";
+import { SiteHeader } from "@/components/storefront/site-header";
 import { StorefrontProvider } from "@/components/storefront/storefront-provider";
 import type { OrderStatus } from "@/generated/prisma/client";
 import { formatInr } from "@/lib/money";
-import { SUPPORT_EMAIL } from "@/lib/site";
+import { SUPPORT_EMAIL, SUPPORT_PHONE, SUPPORT_PHONE_TEL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { STORE_TIME_ZONE, todayIso } from "@/modules/kids/age";
 import { listOffers } from "@/modules/coupons/service";
@@ -74,7 +75,6 @@ export default function AccountPage() {
   return (
     <StorefrontProvider>
       <div className="flex min-h-screen flex-col bg-light-surface text-light-on-surface font-body">
-        <AnnouncementBar />
         <SiteHeader />
         <main id="top" className="mx-auto w-full max-w-6xl flex-1 px-gutter-md pt-gutter-xl pb-section-lg lg:px-page-margin">
           <Suspense fallback={<AccountSkeleton />}>
@@ -153,6 +153,14 @@ async function AccountContent() {
             <Suspense fallback={<div className="mt-8 h-40 animate-pulse rounded-lg bg-light-surface-container" />}>
               <KidsSection userId={user.id} />
             </Suspense>
+          </section>
+
+          {/* Appearance (ADR-039) */}
+          <section id="appearance" className={cardClass}>
+            <SectionHeading title="Appearance" description="Pick light or dark for the whole site. Saved on this device." />
+            <div className="mt-6">
+              <AppearanceSettings />
+            </div>
           </section>
 
           {/* Orders */}
@@ -265,12 +273,20 @@ async function AccountContent() {
               title="Contact us"
               description="Friendly human support for orders, parts and account questions."
               aside={
-                <a
-                  href={`mailto:${SUPPORT_EMAIL}`}
-                  className="font-body text-label-lg text-light-primary underline-offset-2 hover:underline"
-                >
-                  {SUPPORT_EMAIL}
-                </a>
+                <div className="flex flex-col items-start gap-1 sm:items-end">
+                  <a
+                    href={`mailto:${SUPPORT_EMAIL}`}
+                    className="font-body text-label-lg text-light-primary underline-offset-2 hover:underline"
+                  >
+                    {SUPPORT_EMAIL}
+                  </a>
+                  <a
+                    href={`tel:${SUPPORT_PHONE_TEL}`}
+                    className="font-body text-label-lg text-light-primary tabular-nums underline-offset-2 hover:underline"
+                  >
+                    {SUPPORT_PHONE}
+                  </a>
+                </div>
               }
             />
             <div className="mt-6">

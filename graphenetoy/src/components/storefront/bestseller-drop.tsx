@@ -1,13 +1,17 @@
 "use client";
 
+import { ExternalLink, Heart, LoaderCircle, ShoppingCart } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 
 import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { amazonUrl } from "@/components/shop/buy-on-amazon";
 import { AGE_LABELS, type SampleToy } from "@/modules/catalog/sample-toys";
+
+import { useStorefront } from "./storefront-provider";
 
 
 // The bestsellers scene: the header menu's glimpse and the /bestsellers hero. An "Our
@@ -338,16 +342,19 @@ function ConfettiPuffs() {
   );
 }
 
-/** Small version of the landing page's product card. */
+/** Small version of the landing page's product card, with Add to cart and Buy on Amazon.
+ *  The name is a stretched link (whole card opens the toy); the buttons sit above it. */
 function DropCard({ toy, onNavigate }: { toy: SampleToy; onNavigate?: () => void }) {
+  const { addToBag, wishlist, toggleWishlist } = useStorefront();
+  const [adding, startAdding] = useTransition();
+  const saved = wishlist.has(toy.id);
+
   return (
-    <Link
-      href={`/shop/${toy.id}`}
-      onClick={onNavigate}
+    <article
       style={{ height: CARD_HEIGHT }}
-      className="group flex flex-col gap-1.5 rounded-xl border border-light-outline-variant bg-light-surface-container-lowest p-3 shadow-ambient transition-[translate,box-shadow] duration-200 ease-card hover:-translate-y-1.5 hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+      className="group relative flex flex-col gap-1.5 rounded-xl border border-light-outline-variant bg-light-surface-container-lowest p-3 shadow-ambient transition-[translate,box-shadow] duration-200 ease-card hover:-translate-y-1.5 hover:shadow-card-hover"
     >
-      <span className="relative block h-24 w-full shrink-0 overflow-hidden rounded-md bg-light-surface-container-low">
+      <span className="relative block h-20 w-full shrink-0 overflow-hidden rounded-md bg-light-surface-container-low">
         <Image
           src={toy.image}
           alt=""
@@ -356,6 +363,19 @@ function DropCard({ toy, onNavigate }: { toy: SampleToy; onNavigate?: () => void
           style={{ objectPosition: toy.imagePosition }}
           className="object-cover transition-transform duration-200 ease-card group-hover:scale-105"
         />
+        {/* Same favourites heart as the landing page's Curated toys cards. */}
+        <button
+          type="button"
+          onClick={() => toggleWishlist(toy.id)}
+          aria-label={saved ? `Remove ${toy.name} from saved` : `Save ${toy.name} to wishlist`}
+          aria-pressed={saved}
+          className={cn(
+            "absolute top-1.5 right-1.5 z-10 flex size-7 items-center justify-center rounded-full border border-light-outline-variant bg-light-surface-container-lowest/90 transition-transform duration-[120ms] hover:text-light-secondary active:scale-125",
+            saved ? "text-light-secondary" : "text-light-on-surface-variant",
+          )}
+        >
+          <Heart className="size-4" fill={saved ? "currentColor" : "none"} aria-hidden="true" />
+        </button>
       </span>
       <span className="flex items-center justify-between gap-2">
         <span className="font-mono text-mono-md text-light-tertiary">Ages {AGE_LABELS[toy.ageGroup]}</span>
@@ -363,12 +383,43 @@ function DropCard({ toy, onNavigate }: { toy: SampleToy; onNavigate?: () => void
           {toy.rating} ★ ({toy.reviews})
         </span>
       </span>
-      <span className="line-clamp-1 font-headline text-label-lg text-light-on-surface transition-colors duration-200 group-hover:text-light-primary">
-        {toy.name}
-      </span>
-      <span className="mt-auto font-headline text-title-md text-light-on-surface tabular-nums">
-        {formatInr(toy.pricePaise)}
-      </span>
-    </Link>
+      <h3 className="line-clamp-1 font-headline text-label-lg text-light-on-surface transition-colors duration-200 group-hover:text-light-primary">
+        <Link
+          href={`/shop/${toy.id}`}
+          onClick={onNavigate}
+          className="after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-light-primary"
+        >
+          {toy.name}
+        </Link>
+      </h3>
+      <div className="mt-auto flex items-center gap-1.5">
+        <span className="mr-auto font-headline text-title-md text-light-on-surface tabular-nums">
+          {formatInr(toy.pricePaise)}
+        </span>
+        <button
+          type="button"
+          onClick={() => startAdding(async () => {
+            await addToBag(toy.id);
+          })}
+          disabled={adding}
+          aria-busy={adding || undefined}
+          aria-label={`Add ${toy.name} to cart`}
+          title="Add to cart"
+          className="xmas-cta relative z-10 inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-light-primary text-light-on-primary shadow-sm transition-[translate,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-90 disabled:opacity-70"
+        >
+          {adding ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <ShoppingCart className="size-4" aria-hidden="true" />}
+        </button>
+        <a
+          href={amazonUrl(toy.name)}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Buy ${toy.name} on Amazon (opens in a new tab)`}
+          className="relative z-10 inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-neutral-300 bg-white px-2.5 font-body text-label-sm font-semibold text-neutral-900 shadow-sm transition-[translate,box-shadow,background-color] duration-200 hover:-translate-y-0.5 hover:bg-neutral-50 hover:shadow-md active:scale-95"
+        >
+          Amazon
+          <ExternalLink className="size-3.5 text-amber-600" aria-hidden="true" />
+        </a>
+      </div>
+    </article>
   );
 }

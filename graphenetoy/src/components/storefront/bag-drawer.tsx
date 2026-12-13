@@ -100,7 +100,7 @@ export function BagDrawer() {
             <Link
               href="/checkout"
               onClick={closeBag}
-              className="w-full rounded-full bg-light-primary py-3 text-center font-body text-label-lg text-light-on-primary transition-colors duration-[120ms] hover:bg-light-primary-container"
+              className="xmas-cta w-full rounded-full bg-light-primary py-3 text-center font-body text-label-lg text-light-on-primary transition-colors duration-[120ms] hover:bg-light-primary-container"
             >
               Proceed to checkout
             </Link>

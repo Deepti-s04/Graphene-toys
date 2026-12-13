@@ -104,7 +104,7 @@ export function SearchBox({
 
   const desktop = variant === "desktop";
 
-  return (
+  const form = (
     <form
       ref={boxRef}
       role="search"
@@ -114,8 +114,8 @@ export function SearchBox({
         if (trimmed) go(seeAllHref);
       }}
       className={cn(
-        "group/search relative items-center gap-2 rounded-full bg-light-surface-container-low py-1.5 pl-1.5 shadow-sm transition-[background-color,box-shadow] duration-200 ease-out focus-within:bg-light-surface-container-lowest focus-within:shadow-ambient focus-within:ring-2 focus-within:ring-light-primary",
-        desktop ? "hidden w-full max-w-xs pr-2 lg:flex" : "flex pr-3",
+        "group/search relative items-center gap-2 rounded-full bg-light-surface-container-low py-1.5 pl-1.5 shadow-sm transition-[background-color,box-shadow,width] duration-200 ease-out focus-within:bg-light-surface-container-lowest focus-within:shadow-ambient focus-within:ring-2 focus-within:ring-light-primary",
+        desktop ? "absolute inset-y-0 right-0 z-10 flex w-full pr-2 focus-within:w-[min(26rem,calc(100vw-4rem))]" : "flex pr-3",
       )}
     >
       <button
@@ -173,7 +173,7 @@ export function SearchBox({
       {desktop && (
         <kbd
           aria-hidden="true"
-          className="rounded-sm bg-light-surface-container px-1.5 py-0.5 font-mono text-[11px] text-light-on-surface-variant transition-opacity duration-150 group-focus-within/search:opacity-0"
+          className="rounded-sm bg-light-surface-container px-1.5 py-0.5 font-mono text-[11px] text-light-on-surface-variant transition-opacity duration-150 group-focus-within/search:opacity-0 max-2xl:hidden"
         >
           /
         </kbd>
@@ -291,4 +291,8 @@ export function SearchBox({
       )}
     </form>
   );
+
+  // Desktop: a compact box in the header that widens over the menu while you type, so the
+  // menu never gets pushed off the row. Wider at rest on very wide screens.
+  return desktop ? <div className="relative hidden h-11 w-32 shrink-0 lg:block 2xl:w-72">{form}</div> : form;
 }

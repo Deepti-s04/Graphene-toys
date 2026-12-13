@@ -198,7 +198,7 @@ export async function placeOrder(customer: Customer, input: PlaceOrderInput): Pr
   }));
   const subtotalPaise = lines.reduce((sum, line) => sum + line.unitPricePaise * line.quantity, 0);
   const coupon = input.couponCode ? await previewCoupon(customer.id, input.couponCode, subtotalPaise) : null;
-  // COD takes a 10% online advance (ADR-036). Without Razorpay that's impossible: only local
+  // COD takes a 10% online advance (ADR-042). Without Razorpay that's impossible: only local
   // development may then place a plain COD order, so the flow can be tried without keys.
   const codAdvance = isRazorpayConfigured();
   if (method === "COD" && !codAdvance && process.env.NODE_ENV === "production") {

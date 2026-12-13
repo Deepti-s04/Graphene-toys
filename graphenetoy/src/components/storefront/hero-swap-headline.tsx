@@ -150,7 +150,11 @@ function SwapWord({
         running.push(thud);
         await thud;
       }
-      if (!cancelled) setPhase("done");
+      if (cancelled) return;
+      setPhase("done");
+      // Last reel locked: tell the hero, so the Christmas sleigh starts its glide now
+      // (christmas.css: [data-words-rolled] .xh-sleigh).
+      if (reelIndex === WORDS.length - 1) button!.closest("section")?.setAttribute("data-words-rolled", "");
     }
 
     void run();

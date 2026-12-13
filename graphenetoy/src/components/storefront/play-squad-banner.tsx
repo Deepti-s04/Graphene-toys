@@ -35,7 +35,7 @@ export function PlaySquadBanner() {
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <a
               href="#featured-toys"
-              className="inline-flex items-center justify-center rounded-full bg-light-primary px-6 py-2.5 font-body text-label-lg text-light-on-primary transition-colors duration-[120ms] hover:bg-light-primary-container"
+              className="xmas-cta inline-flex items-center justify-center rounded-full bg-light-primary px-6 py-2.5 font-body text-label-lg text-light-on-primary transition-colors duration-[120ms] hover:bg-light-primary-container"
             >
               Meet all {SAMPLE_TOYS.length} toys
             </a>

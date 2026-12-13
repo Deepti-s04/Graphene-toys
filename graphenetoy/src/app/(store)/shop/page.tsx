@@ -11,7 +11,7 @@ import { AGE_OPTIONS, SHOP_PAGE_SIZE, priceRangeById } from "@/components/shop/s
 import { ShopPagination } from "@/components/shop/shop-pagination";
 import { ActionToast, BagDrawer } from "@/components/storefront/bag-drawer";
 import { SiteFooter } from "@/components/storefront/site-footer";
-import { AnnouncementBar, SiteHeader } from "@/components/storefront/site-header";
+import { SiteHeader } from "@/components/storefront/site-header";
 import { StorefrontProvider } from "@/components/storefront/storefront-provider";
 import { AppError } from "@/server/api/errors";
 import { AGE_GROUP_KEYS, type AgeGroup } from "@/modules/catalog/constants";
@@ -35,7 +35,6 @@ export default function ShopPage({ searchParams }: PageProps<"/shop">) {
   return (
     <StorefrontProvider>
       <div className="flex min-h-screen flex-col bg-surface text-on-surface">
-        <AnnouncementBar />
         <SiteHeader current="shop" />
         <main className="mx-auto w-full max-w-page flex-1 px-page-margin-mobile pt-gutter-lg pb-section md:px-page-margin">
           <Suspense fallback={<ShopSkeleton />}>
@@ -215,7 +214,7 @@ async function Shop({ searchParams }: { searchParams: Promise<SearchParams> }) {
                   </p>
                   <Link
                     href="/shop"
-                    className="inline-flex h-11 items-center rounded-md bg-primary px-5 type-label-lg text-on-primary motion-state-change hover:bg-primary/90 active:scale-95"
+                    className="xmas-cta inline-flex h-11 items-center rounded-full bg-primary px-5 type-label-lg text-on-primary motion-state-change hover:bg-primary/90 active:scale-95"
                   >
                     See all toys
                   </Link>

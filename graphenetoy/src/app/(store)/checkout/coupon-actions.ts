@@ -8,7 +8,7 @@ import { applyCouponSchema, couponBagSchema } from "@/modules/coupons/schemas";
 import { bagSubtotalPaise, listOffers, previewCoupon } from "@/modules/coupons/service";
 import type { AppliedCoupon, Offer } from "@/modules/coupons/types";
 
-// Coupon checks for the checkout page (ADR-034). Advisory only: placing the order checks
+// Coupon checks for the checkout page (ADR-040). Advisory only: placing the order checks
 // the code again and works out the discount itself, so nothing here can be trusted by it.
 
 export async function applyCouponAction(input: unknown): Promise<ActionResult<AppliedCoupon>> {

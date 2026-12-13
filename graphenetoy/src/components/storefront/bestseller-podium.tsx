@@ -50,7 +50,8 @@ export function BestsellerPodium({ toys, onNavigate }: { toys: SampleToy[]; onNa
           if (!toy) return null;
           const winner = step.rank === 1;
           return (
-            <div key={step.rank} className="relative flex w-44 flex-col items-center">
+            // Up to 176px each; on phones a third of the width so all three fit.
+            <div key={step.rank} className="relative flex w-1/3 max-w-44 flex-col items-center">
               {/* Toy card pops up from behind its step. */}
               <motion.div
                 className="relative z-10 w-full px-1"

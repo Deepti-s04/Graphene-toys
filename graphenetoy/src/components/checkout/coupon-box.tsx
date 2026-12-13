@@ -11,7 +11,7 @@ import type { AppliedCoupon, Offer } from "@/modules/coupons/types";
 type BagLine = { variantId: string; quantity: number };
 
 /**
- * "Offers & coupons" on the checkout summary (ADR-034): type a code, or tap one of the
+ * "Offers & coupons" on the checkout summary (ADR-040): type a code, or tap one of the
  * offers listed for this bag. Display only: the server checks the code again when the
  * order is placed and works out the discount itself.
  */

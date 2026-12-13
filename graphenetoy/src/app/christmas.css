@@ -293,10 +293,15 @@
   animation: xmas-star 2.4s ease-in-out infinite;
   filter: drop-shadow(0 0 6px #e3b35b);
 }
+/* Hidden until the headline's three words finish rolling (hero-swap-headline.tsx marks the hero
+   section data-words-rolled), then a slow glide in (owner request) and a gentle float. */
 .xh-sleigh {
+  opacity: 0;
+}
+[data-words-rolled] .xh-sleigh {
   animation:
-    xh-sleigh-in 2.6s cubic-bezier(0.2, 0.7, 0.25, 1) 0.6s both,
-    xh-sleigh-float 4.5s ease-in-out 3.2s infinite alternate;
+    xh-sleigh-in 5.5s cubic-bezier(0.25, 0.6, 0.3, 1) 0.3s both,
+    xh-sleigh-float 7s ease-in-out 5.8s infinite alternate;
 }
 @keyframes xh-sleigh-in {
   from { transform: translate(-1900px, 160px) rotate(-6deg); opacity: 0; }
@@ -328,7 +333,9 @@
   .xmas-bells,
   .xmas-bells *,
   .xmas-corner *,
+  .xmas-band *,
   .xmas-hero * { animation: none !important; }
+  .xmas-hero .xh-sleigh { opacity: 1; }
 }
 
 /* ── Santa caps (ADR-031) ─────────────────────────────────────────────────────
@@ -420,16 +427,37 @@
 
 /* Curated toys buttons: red-to-green gradient (owner request; replaces the grey-button trial,
    other buttons are back to the theme red). Only filled buttons/button-links in that section
-   (Add to bag, View more, selected age chip, reset). The gradient is twice as wide and slides
-   on hover so the hover still shows. */
+   (Add to bag, View more, selected age chip, reset). Hover just deepens it: no green hover in
+   this section (owner request). */
 .theme-christmas #featured-toys :is(a, button).bg-light-primary {
   background-image: linear-gradient(120deg, #c20500 0%, #8e0909 35%, #1e6b38 70%, #2e8b57 100%);
   background-size: 200% 100%;
   background-position: 0% 50%;
-  transition: background-position 300ms ease-out, transform 120ms ease-out;
+  transition: filter 200ms ease-out, transform 120ms ease-out;
 }
 .theme-christmas #featured-toys :is(a, button).bg-light-primary:hover {
-  background-position: 100% 50%;
+  filter: brightness(0.85) saturate(1.1);
+}
+/* Rest of Curated toys: hovers that would turn green (secondary) turn deep red instead. */
+.theme-christmas #featured-toys {
+  --ds-primary-container: #8e0909;
+}
+.theme-christmas #featured-toys .hover\:text-light-secondary:hover {
+  color: var(--ds-primary);
+}
+
+/* Same red-to-green gradient for shopping buttons on every page (owner request): /shop and
+   product-page Add to cart, Shop now and other shop CTAs carry .xmas-cta. Hover deepens it,
+   like Curated toys. Disabled buttons keep their own grey. Does nothing when the colours are off. */
+.theme-christmas-colors .xmas-cta:not(:disabled) {
+  background-image: linear-gradient(120deg, #c20500 0%, #8e0909 35%, #1e6b38 70%, #2e8b57 100%);
+  background-size: 200% 100%;
+  background-position: 0% 50%;
+  transition: filter 200ms ease-out, transform 120ms ease-out, translate 200ms ease-out, scale 120ms ease-out,
+    box-shadow 200ms ease-out;
+}
+.theme-christmas-colors .xmas-cta:not(:disabled):hover {
+  filter: brightness(0.85) saturate(1.1);
 }
 
 /* Black band: the footer. Snow-white text, red stays for links and the button. */
@@ -444,9 +472,16 @@
   --ds-primary-container: #1e6b38;
 }
 
-/* Free-shipping line: same deep red as the hero backdrop (.xmas-hero) instead of the brighter
-   primary red (owner request). Every page, while the Christmas colours are on. */
-.theme-christmas-colors [data-xmas-bar] {
-  background-color: #8a0808;
-  background-image: linear-gradient(90deg, #5e0505 0%, #8a0808 50%, #a80b0b 100%);
+/* Short red band under the header on every page except the landing page (ADR-036): same
+   gradient as the hero sky (.xmas-hero). */
+.xmas-band {
+  background: linear-gradient(180deg, #5e0505 0%, #8a0808 45%, #a80b0b 100%);
+}
+/* Navbar over that band while at the top: white text and icons, gold on hover, like the landing
+   page's clear navbar. Buttons with their own light background keep their colours. */
+.theme-christmas-colors header[data-xmas-sky][data-sky-clear] .sky-ink:not([class^="bg-light-surface"], [class*=" bg-light-surface"]) {
+  color: #ffffff;
+}
+.theme-christmas-colors header[data-xmas-sky][data-sky-clear] .sky-ink:not([class^="bg-light-surface"], [class*=" bg-light-surface"]):hover {
+  color: #ffe08a;
 }

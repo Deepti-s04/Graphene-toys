@@ -1,10 +1,10 @@
-// Bulk / return-gift pricing shown on /gifts and in the header's Gifts menu.
-// DISPLAY ONLY: checkout does not apply these yet (it caps each toy at MAX_LINE_QTY and
-// prices on the server, rule 5). Tiers and offers are placeholders until the owner confirms
-// them; then move the discount into the server-side pricing (priceOrder) before charging.
+// Bulk / return-gift pricing: /gifts, the header's Gifts menu, and checkout. The tier comes
+// from the TOTAL number of toys in the order (any mix of toys). Checkout charges it: the
+// server-side priceOrder (src/modules/checkout/pricing.ts) applies these tiers (ADR-035).
+// Perks other than free shipping (tags, wrapping, priority dispatch) are fulfilled by hand.
 
 export type BulkTier = {
-  /** Smallest quantity of one toy that gets this tier. */
+  /** Smallest total number of toys in the order that gets this tier. */
   minQty: number;
   /** Whole-number percent off the unit price. */
   percentOff: number;

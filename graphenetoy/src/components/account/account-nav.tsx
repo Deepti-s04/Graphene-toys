@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleHelp, Gift, Headset, LogOut, Package, UserRound } from "lucide-react";
+import { CircleHelp, Gift, Headset, LogOut, Moon, Package, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 
 const ITEMS = [
   { id: "my-account", label: "My account", icon: UserRound, color: "text-light-primary" },
+  { id: "appearance", label: "Appearance", icon: Moon, color: "text-light-tertiary" },
   { id: "orders", label: "Manage orders", icon: Package, color: "text-light-primary" },
   { id: "gift-cards", label: "Gift cards", icon: Gift, color: "text-light-secondary" },
   { id: "help", label: "Help & FAQs", icon: CircleHelp, color: "text-emerald-600" },
