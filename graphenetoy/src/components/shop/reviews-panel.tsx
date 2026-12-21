@@ -94,7 +94,7 @@ export function ReviewsPanel({
                 <span className="type-title-lg text-on-surface">{summary.average.toFixed(1)} out of 5</span>
               </div>
               <p className="type-body-md text-on-surface-variant">
-                {summary.count} {summary.count === 1 ? "rating" : "ratings"}
+                {summary.count} verified {summary.count === 1 ? "rating" : "ratings"}
               </p>
               <ul className="flex flex-col gap-1.5" aria-label="Rating breakdown; choose a row to filter reviews">
                 {([5, 4, 3, 2, 1] as const).map((stars) => {
@@ -128,7 +128,14 @@ export function ReviewsPanel({
               </ul>
             </>
           ) : (
-            <p className="type-body-md text-on-surface-variant">No ratings yet. Be the first to tell other parents what you think.</p>
+            <p className="type-body-md text-on-surface-variant">
+              No verified ratings yet. The stars are made from shoppers who bought this toy.
+            </p>
+          )}
+          {summary.unverified > 0 && (
+            <p className="type-label-sm text-on-surface-variant">
+              {summary.unverified} more {summary.unverified === 1 ? "review is" : "reviews are"} from shoppers who haven&apos;t bought this toy. They&apos;re shown below but aren&apos;t counted in the rating.
+            </p>
           )}
           <div className="flex flex-col gap-2 border-t border-outline-variant pt-gutter-md">
             <h3 className="type-title-md text-on-surface">Review this toy</h3>
@@ -281,11 +288,13 @@ function ReviewCard({
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 type-label-sm text-on-surface-variant">
         Reviewed on {dateFormat.format(new Date(review.createdAt))}
         {review.edited && <span>· Edited</span>}
-        {review.verifiedPurchase && (
+        {review.verifiedPurchase ? (
           <span className="inline-flex items-center gap-1 font-semibold text-secondary">
             <BadgeCheck className="size-3.5" aria-hidden="true" />
             Verified purchase
           </span>
+        ) : (
+          <span>· Not a verified purchase</span>
         )}
       </p>
       <p className="type-body-md whitespace-pre-line text-pretty text-on-surface">{review.body}</p>

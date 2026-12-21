@@ -323,6 +323,16 @@
   75% { transform: rotate(-1.2deg); }
 }
 /* Hero headline words: a clearer swing than hang-sway, still gentle. */
+/* Hero headline reels: before the random words are picked (server HTML and the moments before
+   the page is interactive) the reel already whirls, so there is never an empty box. The strip
+   holds the words repeated; moving it up by one repeat (--reel-shift) loops without a seam. */
+@keyframes hero-reel-spin {
+  from { transform: translateY(0); }
+  to { transform: translateY(var(--reel-shift, -20%)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-reel-spin { animation: none !important; filter: none !important; }
+}
 @keyframes hero-sway {
   0%, 50%, 100% { transform: rotate(0deg); }
   25% { transform: rotate(3deg); }

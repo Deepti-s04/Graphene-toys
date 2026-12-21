@@ -4,11 +4,19 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { Prisma, type PaymentMethod } from "@/generated/prisma/client";
 import { formatInr } from "@/lib/money";
+import { sortedBy, compareIds } from "@/lib/lock-order";
 import { prisma } from "@/lib/prisma";
 import { getOwnedAddress } from "@/modules/addresses/service";
 import { LISTABLE_PRODUCT } from "@/modules/catalog/service";
 import { normalizeCouponCode } from "@/modules/coupons/rules";
-import { previewCoupon, redeemCoupon, releaseCoupon } from "@/modules/coupons/service";
+import { previewCoupon, redeemCoupon, reinstateCoupon, releaseCoupon } from "@/modules/coupons/service";
+import {
+  commitGiftStock,
+  releaseGiftStock,
+  reserveGiftStock,
+  resolveGiftPack,
+  retakeGiftStock,
+} from "@/modules/gift-pack/service";
 import { AppError, notFound } from "@/server/api/errors";
 import { inngest } from "@/server/inngest/client";
 import { ORDER_CONFIRMED } from "@/server/inngest/events";
@@ -63,7 +71,7 @@ function newOrderNumber(): string {
 /** Same attempt key + same request → same order. A changed bag, address or method → a new one. */
 function idempotencyKeyFor(input: PlaceOrderInput, items: Map<string, number>): string {
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify([[...items].sort(), input.addressId, input.payment, input.couponCode ? normalizeCouponCode(input.couponCode) : null]))
+    .update(JSON.stringify([[...items].sort(), input.addressId, input.payment, input.couponCode ? normalizeCouponCode(input.couponCode) : null, input.giftPack ?? null]))
     .digest("hex")
     .slice(0, 24);
   return `${input.attemptKey}:${fingerprint}`;
@@ -89,7 +97,8 @@ async function reserveStock(tx: Tx, variantId: string, quantity: number): Promis
 
 /** Turns every ACTIVE reservation of the order into a sale: onHand and reserved both drop. */
 async function commitReservations(tx: Tx, orderId: string, reason: string) {
-  const reservations = await tx.inventoryReservation.findMany({ where: { orderId, status: "ACTIVE" } });
+  // Lock order everywhere: toys by id, then gift items by id (same as when the order is placed).
+  const reservations = await tx.inventoryReservation.findMany({ where: { orderId, status: "ACTIVE" } }).then(sortedBy("variantId"));
   for (const reservation of reservations) {
     const updated = await tx.$executeRaw`
       UPDATE "Inventory"
@@ -112,11 +121,12 @@ async function commitReservations(tx: Tx, orderId: string, reason: string) {
       },
     });
   }
+  await commitGiftStock(tx, orderId);
 }
 
 /** Gives back every ACTIVE reservation of the order. */
 async function releaseReservations(tx: Tx, orderId: string) {
-  const reservations = await tx.inventoryReservation.findMany({ where: { orderId, status: "ACTIVE" } });
+  const reservations = await tx.inventoryReservation.findMany({ where: { orderId, status: "ACTIVE" } }).then(sortedBy("variantId"));
   for (const reservation of reservations) {
     await tx.$executeRaw`
       UPDATE "Inventory"
@@ -127,6 +137,7 @@ async function releaseReservations(tx: Tx, orderId: string) {
       data: { status: "RELEASED", releasedAt: new Date() },
     });
   }
+  await releaseGiftStock(tx, orderId);
 }
 
 async function confirmOrder(tx: Tx, orderId: string, orderNumber: string) {
@@ -179,6 +190,9 @@ export async function placeOrder(customer: Customer, input: PlaceOrderInput): Pr
   });
   if (existing) return resumeOrder(customer, existing.id, input.payment);
 
+  // A new checkout replaces this shopper's older unpaid ones, so they can't block it.
+  await cancelOwnPendingOrders(customer.id);
+
   const address = await getOwnedAddress(customer.id, input.addressId);
   const variantIds = [...items.keys()];
   await releaseExpiredReservations({ variantIds });
@@ -191,7 +205,9 @@ export async function placeOrder(customer: Customer, input: PlaceOrderInput): Pr
     throw new AppError("CONFLICT", "Some toys in your bag are no longer available. Remove them and try again.");
   }
 
-  const lines = variants.map((variant) => ({
+  // Always claim stock in the same order (by id). Two orders sharing toys then can't each wait on the
+  // other's row lock and deadlock.
+  const lines = [...variants].sort((a, b) => compareIds(a.id, b.id)).map((variant) => ({
     variant,
     quantity: items.get(variant.id)!,
     unitPricePaise: variant.sellingPricePaise,
@@ -204,7 +220,9 @@ export async function placeOrder(customer: Customer, input: PlaceOrderInput): Pr
   if (method === "COD" && !codAdvance && process.env.NODE_ENV === "production") {
     throw new AppError("SERVICE_UNAVAILABLE", "Cash on Delivery needs an online advance, which isn't available right now. Please try again later.");
   }
-  const totals = priceOrder(lines, input.payment, coupon?.discountPaise ?? 0, codAdvance);
+  // Gift packing: priced from the database, never from the browser (rule 5).
+  const gift = input.giftPack ? await resolveGiftPack(input.giftPack) : null;
+  const totals = priceOrder(lines, input.payment, coupon?.discountPaise ?? 0, codAdvance, gift?.totalPaise ?? 0);
   const codNeedsAdvance = method === "COD" && totals.advancePaise > 0;
   if (method === "COD" && !totals.codAllowed) {
     throw new AppError("VALIDATION_ERROR", `Cash on Delivery is available on orders up to ${formatInr(COD_MAX_ORDER_PAISE)}.`);
@@ -242,6 +260,8 @@ export async function placeOrder(customer: Customer, input: PlaceOrderInput): Pr
           shippingPaise: totals.shippingPaise,
           codFeePaise: totals.codFeePaise,
           advancePaise: totals.advancePaise,
+          giftPackPaise: totals.giftPackPaise,
+          giftPackSnapshot: gift?.snapshot ?? Prisma.DbNull,
           taxPaise: totals.taxPaise,
           totalPaise: totals.totalPaise,
           deliveryAddressSnapshot,
@@ -284,6 +304,7 @@ export async function placeOrder(customer: Customer, input: PlaceOrderInput): Pr
       await tx.inventoryReservation.createMany({
         data: lines.map(({ variant, quantity }) => ({ orderId: order.id, variantId: variant.id, quantity, expiresAt })),
       });
+      if (gift) await reserveGiftStock(tx, order.id, gift.lines, expiresAt);
 
       if (method === "COD" && !codNeedsAdvance) {
         await commitReservations(tx, order.id, "order.cod");
@@ -308,6 +329,35 @@ export async function placeOrder(customer: Customer, input: PlaceOrderInput): Pr
     return { kind: "confirmed", orderNumber };
   }
   return startOnlinePayment(customer, orderId, input.payment);
+}
+
+/**
+ * Starting a new checkout gives up the shopper's own unpaid ones (a payment that failed or was
+ * abandoned, or the same bag with another payment method). Without this, the old order keeps its
+ * coupon use and stock hold for the full hold time and blocks the shopper's own retry. Orders with
+ * an authorized or captured payment are never touched. If the old order's payment window is still
+ * open and pays late, `captureStock` re-takes the stock and the coupon use.
+ */
+export async function cancelOwnPendingOrders(userId: string): Promise<number> {
+  const pending = await prisma.order.findMany({
+    where: { userId, status: "PENDING_PAYMENT", paymentAttempts: { none: { status: { in: ["AUTHORIZED", "CAPTURED"] } } } },
+    select: { id: true },
+    take: 10,
+  });
+  let cancelled = 0;
+  for (const { id } of pending) {
+    const done = await prisma.$transaction(async (tx) => {
+      const order = await lockOrder(tx, id);
+      if (order.status !== "PENDING_PAYMENT") return false;
+      if (order.paymentAttempts.some((a) => a.status === "AUTHORIZED" || a.status === "CAPTURED")) return false;
+      await releaseReservations(tx, id);
+      await releaseCoupon(tx, id);
+      await tx.order.update({ where: { id }, data: { status: "CANCELLED" } });
+      return true;
+    });
+    if (done) cancelled++;
+  }
+  return cancelled;
 }
 
 /** A repeated request for an order that already exists. */
@@ -511,9 +561,11 @@ async function captureStock(tx: Tx, order: Awaited<ReturnType<typeof lockOrder>>
   const rows = await tx.$queryRaw<{ variantId: string; sellable: number }[]>`
     SELECT "variantId", ("onHand" - "reserved")::int AS "sellable" FROM "Inventory"
     WHERE "variantId" IN (${Prisma.join(order.items.map((item) => item.variantId))})
+    ORDER BY "variantId" COLLATE "C"
     FOR UPDATE`;
   const sellable = new Map(rows.map((row) => [row.variantId, row.sellable]));
-  const enough = order.items.every((item) => (sellable.get(item.variantId) ?? 0) >= item.quantity);
+  const enough =
+    order.items.every((item) => (sellable.get(item.variantId) ?? 0) >= item.quantity) && (await retakeGiftStock(tx, order.id));
   if (!enough) {
     await releaseCoupon(tx, order.id);
     await tx.order.update({ where: { id: order.id }, data: { status: "CANCELLED" } });
@@ -527,7 +579,9 @@ async function captureStock(tx: Tx, order: Awaited<ReturnType<typeof lockOrder>>
     });
     return "CANCELLED" as const;
   }
-  for (const item of order.items) {
+  // The coupon use was given back when the hold expired: take it again for this paid order.
+  await reinstateCoupon(tx, order.id);
+  for (const item of [...order.items].sort((x, y) => compareIds(x.variantId, y.variantId))) {
     await reserveStock(tx, item.variantId, item.quantity);
     await tx.inventoryReservation.upsert({
       where: { orderId_variantId: { orderId: order.id, variantId: item.variantId } },

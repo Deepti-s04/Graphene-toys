@@ -1,5 +1,6 @@
 import "server-only";
 
+import { giftItemLabel, readGiftPackSnapshot } from "@/modules/checkout/gift-pack";
 import { prisma } from "@/lib/prisma";
 import { orderConfirmedTemplate } from "@/server/emails/templates";
 import { siteUrl } from "@/server/emails/layout";
@@ -78,6 +79,8 @@ export async function sendOrderConfirmedEmail(orderId: string): Promise<NotifyRe
       codFeePaise: order.codFeePaise,
       discountPaise: order.discountPaise,
       advancePaise: order.advancePaise,
+      giftPackPaise: order.giftPackPaise,
+      giftPackItems: (readGiftPackSnapshot(order.giftPackSnapshot)?.items ?? []).map((item) => giftItemLabel(item)),
       totalPaise: order.totalPaise,
       paymentMethod: order.paymentMethod,
       paidWith: methodLabels[order.paymentAttempts[0]?.method ?? ""] ?? null,

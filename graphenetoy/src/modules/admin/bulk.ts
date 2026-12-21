@@ -6,15 +6,13 @@ import { revalidateCatalog } from "@/modules/catalog/cache";
 import { AppError } from "@/server/api/errors";
 
 import { parseCsv } from "./csv";
+import { notReadyReasons } from "./publish-readiness";
 import { productWhere, type ProductFilters } from "./products";
 
 // Bulk product edits (admin). Used by the product list's select-many toolbar and by the CSV
 // import. Every change writes an AuditLog row in the same transaction.
 
 const MAX_BULK = 2000;
-/** Prices at or below this are the ₹1 placeholder from the stock import. */
-const PLACEHOLDER_PRICE_PAISE = 100;
-const UNCATEGORISED_SLUG = "uncategorised";
 
 export type BulkScope = { ids: string[] } | { filters: ProductFilters };
 export type BulkOp =
@@ -32,29 +30,6 @@ async function resolveIds(scope: BulkScope): Promise<string[]> {
 }
 
 /** Why a product can't go live yet, or null when it's ready. Reads the current database state. */
-async function notReadyReasons(tx: Prisma.TransactionClient, ids: string[]): Promise<Map<string, { name: string; reason: string }>> {
-  const products = await tx.product.findMany({
-    where: { id: { in: ids } },
-    select: {
-      id: true,
-      name: true,
-      category: { select: { slug: true } },
-      _count: { select: { images: true } },
-      variants: { where: { isActive: true }, select: { sellingPricePaise: true } },
-    },
-  });
-  const out = new Map<string, { name: string; reason: string }>();
-  for (const p of products) {
-    const reason =
-      p.variants.length === 0 ? "no active option"
-      : p.variants.some((v) => v.sellingPricePaise <= PLACEHOLDER_PRICE_PAISE) ? "price not set"
-      : p._count.images === 0 ? "no photo"
-      : p.category.slug === UNCATEGORISED_SLUG ? "still uncategorised"
-      : null;
-    if (reason) out.set(p.id, { name: p.name, reason });
-  }
-  return out;
-}
 
 async function setStatus(tx: Prisma.TransactionClient, ids: string[], status: ProductStatus): Promise<BulkResult> {
   const skipped: BulkResult["skipped"] = [];
@@ -118,7 +93,8 @@ export async function applyBulk(scope: BulkScope, op: BulkOp, adminId: string): 
 // CSV import (one row per option, matched by SKU)
 // ---------------------------------------------------------------------------
 
-export const CSV_COLUMNS = ["sku", "name", "category", "price", "mrp", "status", "description", "age_min", "age_max", "stock"] as const;
+export const CSV_COLUMNS = ["sku", "name", "category", "price", "mrp", "status", "description", "age_min", "age_max", "stock", "asin"] as const;
+const ASIN_FORMAT = /^[A-Z0-9]{10}$/;
 const RUPEES = /^\d{1,7}(\.\d{1,2})?$/;
 
 export type ImportReport = {
@@ -151,8 +127,11 @@ export async function importProductsCsv(text: string, apply: boolean, adminId: s
     categoryBy.set(c.slug.toLowerCase(), c.id);
     categoryBy.set(c.name.toLowerCase(), c.id);
   }
+  // SKUs are matched ignoring case (a sheet re-typed in lower case still works), here and below.
+  const wanted = [...new Set(body.map((r) => get(r, "sku").toLowerCase()).filter(Boolean))];
+  const matching = wanted.length ? await prisma.$queryRaw<{ id: string }[]>`SELECT "id" FROM "ProductVariant" WHERE lower("sku") = ANY(${wanted})` : [];
   const variants = await prisma.productVariant.findMany({
-    where: { sku: { in: body.map((r) => get(r, "sku")).filter(Boolean) } },
+    where: { id: { in: matching.map((row) => row.id) } },
     select: { id: true, sku: true, productId: true, mrpPaise: true, sellingPricePaise: true, product: { select: { name: true } } },
   });
   const bySku = new Map(variants.map((v) => [v.sku.toLowerCase(), v]));
@@ -177,8 +156,8 @@ export async function importProductsCsv(text: string, apply: boolean, adminId: s
           const mrp = get(row, "mrp");
           let bad = false;
           for (const [label, value] of [["price", price], ["mrp", mrp]] as const) {
-            if (value && !RUPEES.test(value)) {
-              fail(`${label} must be an amount like 499 or 499.50.`);
+            if (value && (!RUPEES.test(value) || Number(value) <= 0)) {
+              fail(`${label} must be an amount above ₹0, like 499 or 499.50.`);
               bad = true;
             }
           }
@@ -203,6 +182,13 @@ export async function importProductsCsv(text: string, apply: boolean, adminId: s
           }
           const description = get(row, "description");
           if (description) productData.description = description.slice(0, 5000);
+          const asin = get(row, "asin").toUpperCase();
+          if (asin) {
+            if (!ASIN_FORMAT.test(asin)) {
+              fail("asin must be 10 letters or digits, like B0CSP3FLHN.");
+              bad = true;
+            } else productData.amazonAsin = asin;
+          }
           for (const [field, column] of [["ageMin", "age_min"], ["ageMax", "age_max"]] as const) {
             const value = get(row, column);
             if (!value) continue;

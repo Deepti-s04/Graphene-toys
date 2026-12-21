@@ -1,10 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { Bot, Box, Dices, Palette, PawPrint, Scooter, Star, type LucideIcon } from "lucide-react";
+import { Star } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { AGE_LABELS, SITE_IMAGES, type AgeGroup, type Category } from "@/modules/catalog/sample-toys";
+import { AGE_LABELS, SITE_IMAGES, type AgeGroup } from "@/modules/catalog/sample-toys";
 
 import { useStorefront } from "./storefront-provider";
 
@@ -156,97 +156,6 @@ export function CollectionShowcase() {
             </button>
           )),
         )}
-      </div>
-    </section>
-  );
-}
-
-const CATEGORY_CARDS: {
-  category: Category;
-  blurb: string;
-  icon: LucideIcon;
-  card: string;
-  chip: string;
-}[] = [
-  {
-    category: "STEM & Robotics",
-    blurb: "Robots, circuits & science kits",
-    icon: Bot,
-    card: "bg-sky-50 border-sky-300/80 hover:bg-sky-100/80",
-    chip: "bg-sky-600",
-  },
-  {
-    category: "Building & Blocks",
-    blurb: "Wooden blocks & train tracks",
-    icon: Box,
-    card: "bg-amber-50 border-amber-300/80 hover:bg-amber-100/80",
-    chip: "bg-amber-500",
-  },
-  {
-    category: "Plush & Dolls",
-    blurb: "Soft companions & story sets",
-    icon: PawPrint,
-    card: "bg-rose-50 border-rose-300/80 hover:bg-rose-100/80",
-    chip: "bg-rose-500",
-  },
-  {
-    category: "Board Games & Puzzles",
-    blurb: "Family games & logic puzzles",
-    icon: Dices,
-    card: "bg-emerald-50 border-emerald-300/80 hover:bg-emerald-100/80",
-    chip: "bg-emerald-600",
-  },
-  {
-    category: "Arts & Crafts",
-    blurb: "Pastels, paints & studio kits",
-    icon: Palette,
-    card: "bg-violet-50 border-violet-300/80 hover:bg-violet-100/80",
-    chip: "bg-violet-600",
-  },
-  {
-    category: "Outdoor & Active",
-    blurb: "Balance bikes, scooters & yard play",
-    icon: Scooter,
-    card: "bg-teal-50 border-teal-300/80 hover:bg-teal-100/80",
-    chip: "bg-teal-600",
-  },
-];
-
-export function ToyCategories() {
-  const { filterByCategory } = useStorefront();
-  return (
-    <section id="toy-categories" className="mx-auto max-w-7xl scroll-mt-24 px-gutter-md py-section-lg lg:px-page-margin">
-      <div className="mb-gutter-xl flex flex-col gap-1.5">
-        <h2 className="font-headline text-headline-lg-mobile text-balance text-light-on-surface lg:text-headline-lg">
-          Explore by toy type
-        </h2>
-        <p className="font-body text-body-md text-light-on-surface-variant">
-          Six curated play worlds without the endless aisle clutter.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 items-stretch gap-gutter-lg sm:grid-cols-2 lg:grid-cols-3">
-        {CATEGORY_CARDS.map(({ category, blurb, icon: Icon, card, chip }) => (
-          <button
-            key={category}
-            type="button"
-            onClick={() => filterByCategory(category)}
-            className={cn(cardClass, card, "flex items-center justify-between gap-4 p-7")}
-          >
-            <div className="flex flex-col gap-1.5">
-              <h3 className="font-headline text-title-lg text-light-on-surface">{category}</h3>
-              <p className="font-body text-body-md text-light-on-surface-variant">{blurb}</p>
-            </div>
-            <span
-              className={cn(
-                "flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white transition-transform duration-200 ease-card group-hover:scale-110 group-hover:-rotate-6",
-                chip,
-              )}
-            >
-              <Icon className="size-6" aria-hidden="true" />
-            </span>
-          </button>
-        ))}
       </div>
     </section>
   );

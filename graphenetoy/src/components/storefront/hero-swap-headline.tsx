@@ -6,9 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 // Tap-to-swap headline: each highlighted word cycles through playful alternatives.
-// On every page load the three words spin like slot-machine reels (~1.5–2.3s), then lock
-// one by one on a random word with an overshoot and a small thud. Skipped for reduced motion
-// (the random words still apply).
+// Slot machine: the three reels are already whirling when the page first paints (CSS, so there
+// is never an empty box while the page wakes up). As soon as the browser has picked this load's
+// random words, all three slow down together and land on their words at the same moment with an
+// overshoot and a small thud. Skipped for reduced motion (the random words still apply).
 const WORDS = [
   {
     options: ["Wonder", "Giggle", "Explore", "Play"],
@@ -27,10 +28,12 @@ const WORDS = [
   },
 ] as const;
 
-/** Spin length per reel, so they stop left to right. */
-const SPIN_SECONDS = [1.5, 1.9, 2.3];
+/** Time from "words picked" to landing. Every reel uses it, so all three stop together. */
+const SPIN_SECONDS = 2.2;
 /** How many times each reel cycles through its words before stopping. */
 const REEL_LOOPS = 4;
+/** The whirling reel before the pick: the words repeated this many times, shifted one repeat per turn. */
+const IDLE_REPEATS = 5;
 /**
  * After locking in, each chip swings into its own hang (tilt and drop, from its top edge),
  * then sways. `sway` waits for the swing to finish; the offsets keep the three out of step.
@@ -84,14 +87,11 @@ function SwapWord({
   const current = options[shown];
   const next = options[(shown + 1) % options.length];
 
-  // Reel: starts blank (no word shows before the spin), loops through all words, lands on
-  // the chosen word, and has one extra word below it for the overshoot.
-  const reel = [
-    " ",
-    ...Array.from({ length: REEL_LOOPS }, () => options).flat(),
-    options[shown],
-    options[(shown + 1) % options.length],
-  ];
+  // Reel: loops through all words, lands on the chosen word, and has one extra word below it
+  // for the overshoot. Before the pick it is just the words repeated (whirling in CSS).
+  const reel = picked
+    ? [...Array.from({ length: REEL_LOOPS }, () => options).flat(), options[shown], options[(shown + 1) % options.length]]
+    : Array.from({ length: IDLE_REPEATS }, () => options).flat();
   const stopAt = reel.length - 2;
 
   // Pick a random word for this load, in the browser only.
@@ -108,11 +108,14 @@ function SwapWord({
     let cancelled = false;
     const running: AnimationPlaybackControls[] = [];
     const pct = (item: number) => `${(-item / reel.length) * 100}%`;
-    const duration = SPIN_SECONDS[reelIndex] ?? SPIN_SECONDS.at(-1)!;
+    const duration = SPIN_SECONDS;
 
     async function run() {
       if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         setPhase("spinning");
+        // Hand over from the CSS whirl to the landing animation.
+        strip!.style.animation = "none";
+        strip!.style.filter = "";
 
         // Fast spin that slows down, runs a little past the word, then settles back on it.
         const spin = animate(
@@ -215,13 +218,17 @@ function SwapWord({
               aria-hidden="true"
               className={cn(
                 "absolute inset-0 [clip-path:inset(0_-100vw)]",
-                phase === "spinning" &&
-                  "[mask-image:linear-gradient(to_bottom,transparent,black_22%,black_78%,transparent)]",
+                "[mask-image:linear-gradient(to_bottom,transparent,black_22%,black_78%,transparent)]",
               )}
             >
               <span
                 ref={stripRef}
-                className="absolute inset-x-0 top-0 flex flex-col items-center will-change-transform"
+                className={cn(
+                  "absolute inset-x-0 top-0 flex flex-col items-center will-change-transform",
+                  // Whirls in CSS until the random words are picked and the landing animation takes over.
+                  phase === "idle" && "hero-reel-spin blur-[1.5px] [animation:hero-reel-spin_0.55s_linear_infinite]",
+                )}
+                style={phase === "idle" ? ({ "--reel-shift": `${-100 / IDLE_REPEATS}%` } as React.CSSProperties) : undefined}
               >
                 {reel.map((word, k) => (
                   <span key={k} className="block whitespace-nowrap">

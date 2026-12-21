@@ -18,6 +18,7 @@ This file summarises it and logs how it is being implemented.
   use them rather than raw hex values, px sizes or new fonts.
 - Add decisions as `ADR-NNN` entries (newest at the bottom). Never delete one; mark it
   `Superseded by ADR-NNN`.
+- **Order note:** ADR-034 to 039 are from Deepti's branch (numbered there, merged later) and sit after ADR-040 to 043, which were written first on this branch; the numbers are unique, so read by number, not by position.
 
 ### RFC quick index
 
@@ -45,7 +46,7 @@ This file summarises it and logs how it is being implemented.
 
 ## Current State
 
-_Last updated: 2026-12-08_
+_Last updated: 2026-12-21_
 
 - **Milestone:** M1 (Foundation) — in progress.
 - Done: Next.js 16 + TypeScript app scaffolded (App Router, `src/`, Tailwind, ESLint).
@@ -97,7 +98,10 @@ _Last updated: 2026-12-08_
 - Done: Header search with suggestions and fuzzy name/type matching (ADR-032). Migration `018_fuzzy_search` (pg_trgm).
 - Done: Gift packing at checkout (ADR-038): box, carry bag, filler, chocolates, stickers, extras, message. Migration `019_gift_pack`. Prices are placeholders.
 - Done: Dark theme (ADR-039): Light / Dark / Match my device on My account, saved on the device.
-- Not started: Live Neon DB provisioning, Docker Compose, CI, 2Factor SMS wiring, `/terms` and `/privacy` pages.
+- Done (ADR-040 to 052, 2026-12-12 to 2026-12-19): coupons and offers with a gift-card page; Cloudinary photo uploads; Cash on Delivery with a 10% online advance; admin bulk edit, CSV import/export, coupon management, Admins (team) page and a shadcn restyle; verified-purchase-only ratings; landing category cards and bordered bands; Delhivery shipments (dry run by default, auto-created on confirmation), tracking sync, pickup requests, customer tracking page and email/WhatsApp updates (migrations `019`–`022`); gift packing with admin-managed prices and stock (`023`); Amazon ASIN on products (`024`).
+- Done (ADR-053, 2026-12-21): code-review fixes: retrying checkout after a failed payment, failed Razorpay webhook events retried by a cron, coupon use kept for a late payment, safe Delhivery booking after a timeout, coupon checks that don't drop the coupon when throttled, price above zero, rate limits that fail closed for money paths, case-insensitive CSV SKUs, trusted Cloudinary ids.
+- Catalogue: 549 products imported from the client's stock sheet, Google Sheet listings and PDFs (photos on Cloudinary, ASINs). 50 have full details, 44 are published. Copied to Neon with 500 units each on 2026-12-19 (Neon has no users yet).
+- Not started: Docker Compose, CI, 2Factor SMS wiring, `/terms` and `/privacy` pages, refunds and the 7-day replacement flow, GST invoices.
 
 ## Next Steps (M1 — Foundation)
 
@@ -108,7 +112,7 @@ Exit criteria (RFC §16.2): local one-command setup; migrations run; CI green.
 - [x] Add `src/lib/env.ts` with Zod-validated environment variables.
 - [x] Pin a compatible Better Auth + Prisma + Node version set (RFC §5.2: Prisma 7, not 8).
 - [x] Set up Prisma schema, ordered migrations `001`–`012`, `src/lib/prisma.ts` singleton, seed script, and schema constraint tests.
-- [ ] Provision Neon PostgreSQL / Docker Compose (`postgres`, `redis`, optional `inngest` dev server) and deploy migrations to live DB.
+- [x] Provision Neon PostgreSQL and deploy migrations `001`–`024` (done; the catalogue is copied, no users yet). Docker Compose is still open.
 - [ ] Add CI workflow: install from lockfile, lint, typecheck, test, build.
 - [x] Base layout / UI shell (storefront header/footer, ADR-013).
 - [ ] Verify the sending domain in Resend and set `EMAIL_FROM` (required outside development).
@@ -122,21 +126,20 @@ Exit criteria (RFC §16.2): local one-command setup; migrations run; CI green.
 - [x] Product page `/shop/[slug]` backed by the catalog; `/shop` cards link to it. (`/toys/[id]` is still Deepti's sample-data page.)
 - [ ] Decide with the owner whether the landing page (`/`) should switch from sample data to the catalog.
 - [ ] Server-side cart (RFC §6.3) to replace the browser bag (checkout already takes ids/quantities).
-- [ ] Add Razorpay test keys + webhook (`/api/webhooks/razorpay`, events payment.authorized /
-      captured / failed, order.paid) and run a test-mode UPI/card/net-banking payment end to end.
+- [x] Razorpay test keys and webhook route are in place (`/api/webhooks/razorpay`, failed events retried by a cron, ADR-053). Still to run: a full test-mode payment end to end in the browser.
 - [ ] Add a Google Maps key (Places API (New) + Geocoding) and try address search on a phone.
-- [ ] Delhivery shipment creation from the `order.confirmed` outbox event (the email half is done).
+- [x] Delhivery shipment creation from `order.confirmed` (ADR-048/049, dry run by default; still to verify against the sandbox).
 - [ ] SMS (waiting on the client): DLT registration (entity, sender ID, approved template), wire 2Factor in
       `providers/sms.ts`, add an SMS `Notification` recorder, then finish `sendOrderConfirmedSms` (see its comment).
 - [ ] Run the Inngest dev server locally (`npm run inngest:dev`) and place a test order to watch the email go out;
       verify the sending domain in Resend and set `EMAIL_FROM` for real delivery.
-- [ ] Shipped / out for delivery / delivered / cancelled / refund emails (same outbox → Inngest pattern).
+- [x] Shipped / out for delivery / delivered / attempt-failed emails (ADR-050). Cancelled and refund emails are still open.
 - [ ] Refund flow for `payment.captured_without_stock` audit entries (paid after the hold expired and sold out).
 - [ ] Address book on `/account` (edit/delete/default); COD cancellation before shipping (policy says allowed).
 - [ ] Favourites saved to the account (wishlist table, TSE-DB-001 §12) and a "Saved toys" view; today they live on the device.
 - [x] Ratings on `/shop` cards (average + count from `Review`).
-- [ ] Admin: category and brand CRUD (products/variants are done), refunds, shipments (Delhivery), customers list.
-- [ ] Image upload via Cloudinary adapter (admin product form takes image links until then).
+- [ ] Admin: category and brand CRUD, refunds, customers list. (Products, variants, orders, shipments, coupons, gift packs and the Admins page are done.)
+- [x] Image upload via the Cloudinary adapter (ADR-041).
 - [ ] Search at scale: stored `searchVector` column (trigger-maintained) + GIN index, once
       EXPLAIN on realistic data shows it's needed. (`pg_trgm` typo tolerance is done, ADR-032.)
 
@@ -1035,3 +1038,74 @@ Template:
 - **2026-12-13, Santa and search (owner request, ADR-031/032):** the hero's white sleigh silhouette is now a colourful Santa (red coat, white beard, hat, belt) in a red-and-gold sleigh with three wrapped presents, pulled by two brown reindeer (Rudolph's red nose leads), placed beside the headline clear of the bells. The desktop header search rests compact (128px, 288px on 2xl) and widens to 26rem over the menu while focused, so the menu is never pushed off the row.
 
 > **Merge note (2026-12-13):** Deepti's `main` (PR #7, #8) was merged except the parts that conflict with coupons (ADR-040) and the COD advance (ADR-042): ADR-035 bulk-order tiers and ADR-038 gift packing are **documented above but not wired into checkout yet**. Her `019_gift_pack` migration, the `priceOrder` / `placeOrder` / email / admin-order changes for them, and `gifts-experience.tsx` were left out. `gift-pack.ts`, `gift-pack-section.tsx` and `gifting/bulk.ts` are present but unused. Both features discount or add to the same order totals as coupons, so they need one combined pricing design (bulk discount + coupon + gift pack + COD advance) before being merged.
+
+### ADR-044 — Admin team page
+
+- **Decision:** `/admin/admins` lists the admins and lets an admin add another by the email of an existing account, or remove one. Adding sets `user.role = "admin"` (Better Auth admin plugin); removing sets it back to `"customer"` (the shopper account stays). Only a verified, un-banned account can be promoted. An admin can't remove themselves, and the last admin can't be removed (rows locked in the transaction). Both write an `AuditLog` row. There is still one admin role with full access (ADR-019); there is no invite-by-email for people who have no account yet (they sign up first).
+
+### ADR-045 — Admin UI on shadcn components
+
+- **Decision:** The admin area uses the project's shadcn/ui setup (style `base-nova`, tokens mapped to the design system in `globals.css`, so light and dark both work). Added `card`, `badge`, `table`, `skeleton`, `chart` (Recharts), `avatar`, `tooltip` and `dropdown-menu` under `src/components/ui/`. The shared admin helpers in `components/admin/ui.tsx` (`Card`, `Badge`, `Table`, `buttonClass`) are now thin wrappers over them, so every admin page picked up the new look without per-page changes. The dashboard has icon stat cards, a shadcn bar chart, a Table of recent orders, a skeleton loading state and friendly empty states; the sidebar has grouped navigation and an avatar menu (view store, sign out).
+
+### ADR-046 — Ratings count verified purchases only
+
+- **Decision:** Any signed-in shopper can still write a review (ADR-017), but the star average, the rating breakdown, the card ratings on `/shop` and the bestseller ranking are made from **verified-purchase reviews only** (an order of that toy, confirmed or later). Unverified reviews are still listed on the product page, labelled "Not a verified purchase", with a note that they aren't in the rating. `RatingSummary` gains `unverified`. Same approach as Amazon / Flipkart. Why: a rating can't be pushed up or down by accounts that never bought the toy.
+- **Next:** a "How was it?" email a week after delivery with a one-tap review link, once shipments and the delivered status exist (Delhivery work).
+
+### ADR-047 — Landing: category cards open the shop; sections on bordered bands
+
+- **Decision:** "Explore by toy type" (`components/storefront/toy-categories.tsx`, a server component) shows the store's real top-level categories with live toy counts (up to 9, most toys first, "Uncategorised" hidden). Each card links to `/shop?category=<slug>`, so it opens Shop all already filtered, instead of reshuffling the curated strip. While fewer than 3 categories have published toys it lists the categories without counts (so a half-filled shop isn't a single card). The old client-side `ToyCategories` and its sample categories were removed.
+- **Bands:** the landing sections now sit on alternating full-width bands (white, cream with a dot pattern, white, rose) with a 3px line between them (`Band` in `(store)/page.tsx`). The hero fan is topped up with sample photos when fewer than 5 toys are published.
+
+### ADR-048 — Delhivery shipment creation, dry run first
+
+- **Decision:** A **Shipping** card on the admin order page (`/admin/orders/[id]`) has a "Create shipment" button, available once the order is Ready to ship. `DELHIVERY_DRY_RUN` (default on; only the exact value `"false"` goes live) makes it build the Delhivery request (`modules/shipping/payload.ts`, a pure function), check the PIN code with Delhivery (read-only; COD orders need `cod: Y`), and show the request, with nothing sent or saved except an audit row that carries no customer details. With `"false"` it claims the order with a placeholder `Shipment` row under a row lock (so a double click can't book two parcels), calls `POST /api/cmu/create.json` outside any transaction, then saves the AWB and fetches the label link (best effort). A failed booking marks the placeholder `CANCELLED` and can be retried.
+- **COD:** `payment_mode` is `COD` with `cod_amount` = total minus the online advance (ADR-042); a fully paid order goes as `Prepaid`.
+- **Parcel size:** one default (`DELHIVERY_DEFAULT_WEIGHT_G`, `_LENGTH_CM`, `_WIDTH_CM`, `_HEIGHT_CM`) until products carry their own weight.
+- **Not built / unverified:** the field names and label endpoint follow Delhivery's documented format but must be checked against the API Platform sandbox before the first live shipment; pickup requests, cancelling a shipment, tracking sync (cron + Scan Push webhook route), automatic creation, shipped/delivered emails and updating the order status from tracking.
+
+### ADR-049 — Shipments are created automatically when an order is confirmed
+
+- **Decision:** The `order-confirmed-notifications` Inngest function gets a last step, `create-shipment` (`server/services/order-shipments.ts`), after the email, SMS and outbox steps, so a Delhivery problem never holds back the customer's email. It runs `createShipmentForOrder` (ADR-048) with no admin (`automatic: true` in the audit row). The dry-run switch still applies, so with the defaults nothing is sent. `DELHIVERY_AUTO_CREATE="false"` turns it off (the admin button stays). A shipment can be created from Confirmed until the order ships (`SHIPPABLE_STATUSES`).
+- **Outcomes:** `created` / `dry_run`; `skipped` (auto off, or the order already has a shipment, so retried events are harmless); `needs_attention` (a bad address or phone, a PIN code Delhivery doesn't serve: written to the order's history as `shipment.auto_failed` and **not** retried); a temporary failure (Delhivery unreachable) throws so Inngest retries, and the placeholder row makes a retry safe.
+- **Guard:** an order that has a booked AWB can't be cancelled in admin until its Delhivery shipment is cancelled in the Delhivery panel (cancel-shipment isn't built yet).
+
+### ADR-050 — Shipment tracking, pickup and customer updates
+
+- **Tracking sync:** the Inngest job `shipment-tracking-sync` (every 15 minutes) reads Delhivery's tracking for every open parcel (`modules/shipping/tracking.ts`, up to 50 AWBs per request) and the Scan Push webhook `POST /api/webhooks/delhivery` (shared-secret header, then the same code) feeds it too. `tracking-map.ts` (pure, tested with recorded-style responses) turns Delhivery's words into our `ShipmentStatus` (e.g. "Dispatched" = out for delivery, "Pending" = delivery attempted) and a clean event timeline; scans are stored once each (`ShipmentEvent.dedupeKey`). A finished parcel (delivered / returned / cancelled) never changes again.
+- **Orders follow the parcel:** picked up → order Shipped, delivered → Delivered (audit rows with no actor); a return to origin writes `shipment.rto` for an admin. Migration `022` adds `expectedDeliveryAt`, `lastLocation`, `lastEventAt` and the WhatsApp channel.
+- **Messages:** at each milestone (shipped, out for delivery, delivered, delivery attempt failed) the customer gets an email (`shipment.*` templates) and, once switched on, a WhatsApp message (`providers/whatsapp.ts`, Meta Cloud API templates; off by default via `WHATSAPP_ENABLED`; the client must provide a business account, approved templates and customer opt-in). Each milestone is sent once; failures are logged, never stop the sync.
+- **Pickup:** `/admin/shipments` has one "Request pickup" for every booked parcel still at the warehouse (`POST /fm/request/new/`), dry-run by default like shipment creation; it records a `PickupRequest`, links the parcels and marks them Pickup scheduled.
+- **Customer page:** `/account/orders/[orderNumber]` (owner only): progress bar (placed, packed, shipped, out for delivery, delivered), courier scans grouped by day, expected delivery, COD amount to keep ready, delivery address; linked from "Track order" in My account and from every email.
+- **Admin:** Shipments page (Needs pickup / On the way / Problems / Delivered), tracking history and "Refresh tracking" on each order.
+- **Not verified:** Delhivery's tracking, scan wording and pickup request field names are written from its documented format and must be confirmed against a real AWB and the sandbox before going live.
+
+### ADR-051 — Gift packing backend: priced and stocked from the database
+
+- **Decision (owner: prices are real, items are stocked, admin controls stock):** Gift options now live in the `GiftOption` table (migration `023_gift_pack_stock`, seeded with the 23 starting options from ADR-038) instead of code. `src/modules/checkout/gift-pack.ts` keeps only the group headings, types, the input schema and price helpers. The admin edits them at `/admin/gift-packs`: name, description, emoji, price, "count stock" with units on hand, and shown/hidden, plus "Add an option". Every change writes an `AuditLog` row. Options are hidden, never deleted (orders point at them).
+- **Checkout:** the "Make it a gift" section is now shown (it was written in ADR-038 but never rendered here). The server page reads `listGiftOptions()`; sold-out options say "Sold out", low ones "Only N left". The browser sends ids, quantities, message, note and the hide-prices flag (`placeOrderSchema.giftPack`); `resolveGiftPack` prices them from the database and rejects unknown or paused options, no box, and quantities beyond stock. `priceOrder` takes the gift price as a fifth argument: added to the total and to the ₹5,000 COD limit and the 10% COD advance, not discounted by coupons, not counted for free shipping. The selection is part of the idempotency fingerprint.
+- **Stock** mirrors toy stock (rule 3). `OrderGiftItem` rows hold `ACTIVE` → `COMMITTED` or `RELEASED`: reserved with a conditional UPDATE when the order is placed, sold when it is confirmed, released on timeout or failed payment set-up, put back on shelf when an admin cancels, re-taken (all or nothing) when payment arrives after the hold expired. Options with "count stock" off are never counted (the line records `tracked` at order time, so flipping the switch mid-order is safe).
+- **Order data:** `Order.giftPackPaise` (part of `totalPaise`) and `Order.giftPackSnapshot` (what was bought, unit prices, message, note, hide-prices) are shown on the admin order page ("Gift pack: pack this by hand"), the success page and the confirmation email. The columns are named as in Deepti's ADR-038 migration `019_gift_pack`, which is not applied here (ours is `023`).
+- **Not done:** the customer order-tracking page and shipment emails don't list the gift pack; no stock-movement history table (the audit log has price and stock changes); GST on the pack (prices are tax-inclusive like everything else); refund of the gift pack on cancel follows the general refund work. Chocolates are food: confirm FSSAI and heat handling with the owner.
+- **Tested:** pricing, rejection rules and the whole stock life cycle (reserve, race for the last units, commit, restock, release, late-payment re-take, idempotence) with a script against the local database; type-check and lint pass. Not yet clicked through in a browser.
+- **2026-12-17, lock order (deadlock fix):** every transaction that locks several stock rows now walks them in one fixed order: toys by id, then gift options by id, in placing, confirming, releasing, re-taking and admin cancel (`src/lib/lock-order.ts`). Plain code-point order, done in code, and `COLLATE "C"` in the raw `FOR UPDATE` queries, so it doesn't depend on the database's collation. Before, the order was whatever the database returned, and confirming took gift stock before toys while placing took toys first. Stress-tested with 24 simultaneous orders whose toys and gift items were listed in opposite orders: no deadlocks, stock exact.
+
+### ADR-052 — Amazon ASIN on products; "Buy on Amazon" opens the listing
+
+- **Decision:** `Product.amazonAsin` (nullable, migration `024_amazon_asin`; a CHECK keeps it to 10 capital letters or digits; indexed, **not** unique because a few items share one Amazon listing). Filled from the client's stock sheet by item code: 468 of 543 items have one, 75 don't. The "Buy on Amazon" button (`buy-on-amazon.tsx`) opens `amazon.in/dp/<ASIN>` when the toy has one and an Amazon search by name when it doesn't. The landing page's sample toys and the bestsellers falling cards still search by name (they carry no ASIN).
+- **Admin:** an "Amazon ASIN" field on the product form (upper-cased, validated); an `asin` column in the product CSV export and import (a blank cell leaves the value alone, a wrong one is reported per row).
+- **Data check needed:** five ASINs are used by two items each. Four pairs look like the same listing under two item codes (Lamborghini, Water Book, Whistle Dino / cool run dino, Suction Foam Bullet's). One pair is wrong in the sheet: ITM0373 *1:32 Range Rover White* and ITM0398 *Musical Rabbit pink* share B0H6FGSC12. Ask the client which is right.
+- **Later:** the same field is the key for an Amazon catalogue import by ASIN (needs the client's SP-API credentials).
+
+### ADR-053 — Code-review fixes (2026-12-21)
+
+- **Checkout retry:** `placeOrder` first cancels the shopper's own unpaid orders (`cancelOwnPendingOrders`: releases their stock and coupon use), so switching UPI to card, or a failed payment, never blocks the retry. Orders with an authorized or captured payment are never touched.
+- **Late payment keeps its coupon:** when a payment arrives after the hold expired, `captureStock` re-takes the stock and `reinstateCoupon` takes the coupon use again (even if the limit has filled meanwhile: a paid order is honoured).
+- **Webhooks:** processing moved to `modules/checkout/webhooks.ts`. The route saves the event, answers 200 and processes it after. A failed event is retried by the Inngest cron `razorpay-webhook-reconcile` every 5 minutes for 24 hours (also events stuck ACCEPTED/PROCESSING for 5+ minutes), because Razorpay does not redeliver after a 200. The duplicate branch of the route also re-processes a FAILED event.
+- **Delhivery booking:** only a clear refusal (an HTTP 4xx, or a "not created" reply: `DelhiveryError.definite`) cancels the placeholder. A timeout, dropped connection, 5xx or unreadable reply, and a "duplicate order" reply, first look the parcel up by our order number (`findAwbByReference`, `ref_ids`): found means the AWB is used, not found means it is safe to cancel and retry, can't tell means the placeholder stays, `shipment.unconfirmed` is written and the order needs a person (no automatic retry). The reference-lookup reply format is unverified against the real API; if it isn't understood the code takes the safe "can't tell" path.
+- **Coupons at checkout:** offer lookups have their own, looser limit (`coupons.offers`, 60 per 10 minutes). Re-checks of the applied code are debounced (500 ms) and the coupon stays applied when the re-check is throttled or fails temporarily (`couponStaysOnError`).
+- **Prices:** a price of ₹0 is rejected by the product form, the bulk price action and the CSV import.
+- **Rate limits:** `enforceRateLimit(..., { failClosed: true })` refuses in production when Redis is missing or failing. Used for `checkout.place`, `checkout.verify` and `coupons.check`.
+- **CSV SKUs** are matched ignoring case. **Cloudinary ids** are stored only when they match the photo's URL and sit under `graphene-toys/products/` (`lib/cloudinary-id.ts`), so removing a photo can't delete another file.
+- **Also (2026-12-21):** the single Publish button and the product form's "Published" status now apply the same checks as bulk publishing (an active option, a real price above the ₹1 placeholder, a photo, a category) through `modules/admin/publish-readiness.ts`; a refused save rolls back entirely. `npm run test:db` was failing because its expected-migration list stopped at `018`; it now lists `001`–`024` and has a test for the gift-stock, gift-item and ASIN constraints. `npm run test:review` runs the review-fix tests against a local database (they refuse any other).
+

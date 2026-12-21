@@ -7,7 +7,8 @@ const rupees = z
   .string()
   .trim()
   .regex(/^\d{1,7}(\.\d{1,2})?$/, "Enter an amount like 499 or 499.50.")
-  .transform((v) => Math.round(Number(v) * 100));
+  .transform((v) => Math.round(Number(v) * 100))
+  .refine((paise) => paise > 0, "A price must be above ₹0.");
 
 const lines = (max: number, each = 200) => z.array(z.string().trim().min(1).max(each)).max(max);
 
@@ -23,6 +24,15 @@ export const productInputSchema = z
       .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use lowercase letters, numbers and dashes.")
       .or(z.literal("")),
     shortDescription: z.string().trim().max(240).optional().default(""),
+    /** Amazon India listing id: 10 letters or digits. Empty = no listing (the button searches by name). */
+    amazonAsin: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9]{10}$/, "An ASIN is 10 letters or digits, like B0CSP3FLHN.")
+      .or(z.literal(""))
+      .optional()
+      .default(""),
     description: z.string().trim().min(10, "Add a description (at least 10 characters).").max(5000),
     categoryId: z.string().min(1, "Choose a category.").max(64),
     brandId: z.string().max(64).optional().default(""),

@@ -121,6 +121,7 @@ enum WebhookProcessingStatus {
 enum NotificationChannel {
   EMAIL
   SMS
+  WHATSAPP
 }
 
 enum NotificationStatus {
@@ -314,6 +315,8 @@ model Product {
   ageMin           Int?
   ageMax           Int?
   highlights       Json?
+  /// Amazon India listing id (10 characters, e.g. B0CSP3FLHN). Powers the "Buy on Amazon" link. Not unique: two items can share a listing.
+  amazonAsin       String?
   /// Product page tabs (ADR-017): string[] of exactly 3 steps, string[], {label,value}[], string[].
   playSteps        Json?
   boxContents      Json?
@@ -333,6 +336,7 @@ model Product {
   @@index([status, categoryId])
   @@index([status, brandId])
   @@index([createdAt])
+  @@index([amazonAsin])
 }
 
 model ProductVariant {
@@ -476,8 +480,16 @@ model Order {
   discountPaise           Int           @default(0)
   shippingPaise           Int           @default(0)
   codFeePaise             Int           @default(0)
-  /** COD orders: the part paid online up front. The rest (totalPaise - advancePaise) is collected on delivery. */
+  /**
+   * COD orders: the part paid online up front. The rest (totalPaise - advancePaise) is collected on delivery.
+   */
   advancePaise            Int           @default(0)
+  /**
+   * Gift packing (ADR-051): price of the chosen gift pack (part of totalPaise) and a snapshot of
+   * exactly what was bought, so packers see it even if prices or options change later.
+   */
+  giftPackPaise           Int           @default(0)
+  giftPackSnapshot        Json?
   taxPaise                Int           @default(0)
   totalPaise              Int
   currency                String        @default("INR")
@@ -496,6 +508,7 @@ model Order {
   shipments             Shipment[]
   notifications         Notification[]
   couponRedemption      CouponRedemption?
+  giftItems             OrderGiftItem[]
 
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
@@ -604,6 +617,11 @@ model Shipment {
   deliveredAt        DateTime?
   lastTrackedAt      DateTime?
   lastProviderStatus String?
+  /// Delhivery's promised delivery date, when it gives one.
+  expectedDeliveryAt DateTime?
+  /// Where the last scan happened and when, for lists and the customer timeline header.
+  lastLocation       String?
+  lastEventAt        DateTime?
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 
@@ -883,4 +901,52 @@ model CouponRedemption {
 
   @@index([couponId, status])
   @@index([userId, couponId, status])
+}
+
+
+// ===========================================================================
+// Gift packing (ADR-051): boxes, bags, fillers, treats and extras sold with an order,
+// with their own price and stock, managed by the admin.
+// ===========================================================================
+
+model GiftOption {
+  /** Stable slug that is unique across groups, e.g. "box-festive". */
+  id         String   @id
+  groupKey   String
+  label      String
+  detail     String   @default("")
+  emoji      String   @default("🎁")
+  pricePaise Int      @default(0)
+  /** When false, stock is not counted: the option can always be chosen. */
+  trackStock Boolean  @default(false)
+  onHand     Int      @default(0)
+  reserved   Int      @default(0)
+  isActive   Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  orderItems OrderGiftItem[]
+
+  @@index([groupKey, sortOrder])
+}
+
+model OrderGiftItem {
+  id           String            @id @default(cuid())
+  orderId      String
+  giftOptionId String
+  quantity     Int
+  /** True when this line holds counted stock (the option tracked stock when the order was placed). */
+  tracked      Boolean           @default(false)
+  status       ReservationStatus @default(ACTIVE)
+  expiresAt    DateTime
+  committedAt  DateTime?
+  releasedAt   DateTime?
+  createdAt    DateTime          @default(now())
+
+  order      Order      @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  giftOption GiftOption @relation(fields: [giftOptionId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, giftOptionId])
+  @@index([status, expiresAt])
 }

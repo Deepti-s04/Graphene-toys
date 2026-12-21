@@ -30,6 +30,7 @@ export async function GET(request: Request) {
       name: true,
       status: true,
       description: true,
+      amazonAsin: true,
       ageMin: true,
       ageMax: true,
       category: { select: { slug: true } },
@@ -51,6 +52,7 @@ export async function GET(request: Request) {
         p.ageMin,
         p.ageMax,
         v.inventory?.onHand ?? 0,
+        p.amazonAsin ?? "",
       ]);
     }
   }

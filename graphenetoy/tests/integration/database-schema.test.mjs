@@ -27,6 +27,12 @@ const EXPECTED_MIGRATIONS = [
   "016_kid_profiles",
   "017_kid_gender",
   "018_fuzzy_search",
+  "019_coupons",
+  "020_coupon_utc_defaults",
+  "021_cod_advance",
+  "022_shipment_tracking",
+  "023_gift_pack_stock",
+  "024_amazon_asin",
 ];
 
 describe("GrapheneToy PostgreSQL schema & migrations (TSE-DB-001)", () => {
@@ -434,5 +440,35 @@ describe("GrapheneToy PostgreSQL schema & migrations (TSE-DB-001)", () => {
     await db.query(`DELETE FROM "user" WHERE "id" = 'usr_2'`);
     const auditRow = await db.query(`SELECT "actorId" FROM "AuditLog" WHERE "id" = 'aud_1'`);
     assert.equal(auditRow.rows[0].actorId, null);
+  });
+  it("enforces the newer constraints: gift option stock, order gift totals and Amazon ASIN format", async () => {
+    // Gift options (023): the starting list is seeded, stock can never go below what is held, prices are not negative.
+    const seeded = await db.query(`SELECT count(*)::int AS n FROM "GiftOption"`);
+    assert.equal(seeded.rows[0].n, 23);
+    await assert.rejects(
+      () => db.query(`INSERT INTO "GiftOption" ("id","groupKey","label","onHand","reserved","updatedAt") VALUES ('t-held','box','Held too many',1,2,NOW())`),
+      /check|violates/i,
+    );
+    await assert.rejects(
+      () => db.query(`INSERT INTO "GiftOption" ("id","groupKey","label","pricePaise","updatedAt") VALUES ('t-neg','box','Negative price',-1,NOW())`),
+      /check|violates/i,
+    );
+    await db.query(`INSERT INTO "GiftOption" ("id","groupKey","label","onHand","reserved","updatedAt") VALUES ('t-ok','box','Fine',5,5,NOW())`);
+
+    // OrderGiftItem needs a real order and gift option, and a positive quantity.
+    await assert.rejects(
+      () => db.query(`INSERT INTO "OrderGiftItem" ("id","orderId","giftOptionId","quantity","expiresAt") VALUES ('og_bad','no-such-order','t-ok',1,NOW())`),
+      /foreign key|violates/i,
+    );
+
+    // Amazon ASIN (024): ten capital letters or digits, or nothing.
+    const product = await db.query(`SELECT "id" FROM "Product" LIMIT 1`);
+    assert.ok(product.rows.length > 0, "an earlier test created a product");
+    const id = product.rows[0].id;
+    for (const bad of ["b0csp3flhn", "B0CSP3FLH", "B0CSP3FLHNX", "B0CSP3-LHN"]) {
+      await assert.rejects(() => db.query(`UPDATE "Product" SET "amazonAsin" = $1 WHERE "id" = $2`, [bad, id]), /check|violates/i, bad);
+    }
+    await db.query(`UPDATE "Product" SET "amazonAsin" = 'B0CSP3FLHN' WHERE "id" = $1`, [id]);
+    await db.query(`UPDATE "Product" SET "amazonAsin" = NULL WHERE "id" = $1`, [id]);
   });
 });

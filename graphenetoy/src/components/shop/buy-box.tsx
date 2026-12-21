@@ -18,7 +18,7 @@ import { FREE_SHIPPING_THRESHOLD_PAISE } from "@/modules/checkout/constants";
 // shopper picks a colour, size and so on. The bag is the browser preview; checkout prices
 // the order again on the server.
 
-type BuyBoxProduct = { id: string; slug: string; name: string; image: string | null };
+type BuyBoxProduct = { id: string; slug: string; name: string; image: string | null; amazonAsin: string | null };
 
 function findVariant(variants: VariantDto[], picked: Record<string, string>) {
   return variants.find((variant) => Object.entries(picked).every(([key, value]) => variant.attributes[key] === value));
@@ -223,7 +223,7 @@ export function BuyBox({
           </button>
         </div>
 
-        <BuyOnAmazon name={product.name} size="lg" />
+        <BuyOnAmazon name={product.name} asin={product.amazonAsin} size="lg" />
 
         {inBag > 0 && (
           <p className="flex animate-pop-in items-center gap-1.5 type-label-sm text-on-surface-variant">

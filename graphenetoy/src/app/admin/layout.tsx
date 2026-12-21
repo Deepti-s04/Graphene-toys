@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { AdminShell } from "@/components/admin/admin-nav";
 import { prisma } from "@/lib/prisma";
+import { awaitingPickupCount } from "@/modules/admin/shipments";
 import { requireAdmin } from "@/server/authz";
 
 // Admin area. Signed-in admins only (non-admins get a 404, so the area isn't revealed). The check
@@ -25,9 +26,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 async function Gate({ children }: { children: React.ReactNode }) {
   const session = await requireAdmin();
   // Counts for the sidebar: orders waiting to be packed, and reviews posted this week.
-  const [toPack] = await Promise.all([prisma.order.count({ where: { status: "CONFIRMED" } })]);
+  const [toPack, toCollect] = await Promise.all([prisma.order.count({ where: { status: "CONFIRMED" } }), awaitingPickupCount()]);
   return (
-    <AdminShell name={session.user.name} badges={{ "/admin/orders": toPack }}>
+    <AdminShell name={session.user.name} email={session.user.email} badges={{ "/admin/orders": toPack, "/admin/shipments": toCollect }}>
       {children}
     </AdminShell>
   );

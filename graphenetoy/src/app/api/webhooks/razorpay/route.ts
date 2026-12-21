@@ -2,16 +2,14 @@ import { after } from "next/server";
 
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { applyPaymentState } from "@/modules/checkout/service";
-import { fetchRazorpayPayment, isRazorpayConfigured, verifyWebhookSignature } from "@/server/providers/razorpay";
+import { HANDLED_WEBHOOK_EVENTS as HANDLED, processWebhookEvent } from "@/modules/checkout/webhooks";
+import { isRazorpayConfigured, verifyWebhookSignature } from "@/server/providers/razorpay";
 
 // POST /api/webhooks/razorpay (RFC §6.6, rule 9): verify the HMAC over the raw body →
 // persist the event under a unique id → answer 200 → process after the response.
 // Processing re-fetches the payment from Razorpay and goes through the same idempotent
 // `applyPaymentState` as the browser's verify call, so duplicates and out-of-order
 // events change nothing.
-
-const HANDLED = new Set(["payment.authorized", "payment.captured", "payment.failed", "order.paid"]);
 
 type RazorpayEvent = {
   event?: string;
@@ -58,29 +56,25 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return Response.json({ ok: true, duplicate: true }); // already have it
+      // Already have it. If an earlier attempt failed or was cut off, process it again now.
+      const known = await prisma.webhookEvent.findUnique({
+        where: { provider_providerEventId: { provider: "RAZORPAY", providerEventId } },
+        select: { id: true, processingStatus: true, payloadReference: true, receivedAt: true },
+      });
+      const stale = known && ["ACCEPTED", "PROCESSING"].includes(known.processingStatus) && Date.now() - known.receivedAt.getTime() > 5 * 60_000;
+      if (known?.payloadReference && HANDLED.has(eventType) && (known.processingStatus === "FAILED" || stale)) {
+        after(() => processWebhookEvent(known.id));
+        return Response.json({ ok: true, duplicate: true, retried: true });
+      }
+      return Response.json({ ok: true, duplicate: true });
     }
     throw error;
   }
 
   if (HANDLED.has(eventType) && paymentId && providerOrderId) {
-    after(async () => {
-      try {
-        await prisma.webhookEvent.update({ where: { id: record.id }, data: { processingStatus: "PROCESSING" } });
-        // The provider's current state, not the event's snapshot (handles out-of-order events).
-        const payment = await fetchRazorpayPayment(paymentId);
-        await applyPaymentState(providerOrderId, payment);
-        await prisma.webhookEvent.update({
-          where: { id: record.id },
-          data: { processingStatus: "PROCESSED", processedAt: new Date() },
-        });
-      } catch (error) {
-        console.error("[razorpay-webhook] processing failed", error);
-        await prisma.webhookEvent
-          .update({ where: { id: record.id }, data: { processingStatus: "FAILED", lastErrorCode: "PROCESSING_ERROR" } })
-          .catch(() => {});
-      }
-    });
+    // A failure is recorded as FAILED, and the reconcile cron (Inngest) retries it: Razorpay
+    // won't redeliver an event we answered with 200.
+    after(() => processWebhookEvent(record.id));
   }
 
   return Response.json({ ok: true });

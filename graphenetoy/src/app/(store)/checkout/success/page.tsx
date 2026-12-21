@@ -11,6 +11,7 @@ import { SiteHeader } from "@/components/storefront/site-header";
 import { StorefrontProvider } from "@/components/storefront/storefront-provider";
 import { prisma } from "@/lib/prisma";
 import { formatInr } from "@/lib/money";
+import { giftItemLabel, readGiftPackSnapshot } from "@/modules/checkout/gift-pack";
 import { cn } from "@/lib/utils";
 import { getSession } from "@/server/authz";
 
@@ -80,6 +81,7 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/checko
   const address = order.deliveryAddressSnapshot as AddressSnapshot;
   const captured = order.paymentAttempts.find((attempt) => attempt.status === "CAPTURED");
   const isCod = order.paymentMethod === "COD";
+  const gift = readGiftPackSnapshot(order.giftPackSnapshot);
   const dueOnDelivery = isCod ? order.totalPaise - order.advancePaise : 0;
   const paid = isCod && order.advancePaise === 0 ? null : captured;
   const confirmed = !["PENDING_PAYMENT", "CANCELLED"].includes(order.status);
@@ -184,10 +186,18 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/checko
             </li>
           ))}
         </ul>
+        {gift && gift.items.length > 0 && (
+          <div className="rounded-md bg-surface-container-low p-gutter-sm">
+            <p className="type-label-lg text-on-surface">Packed as a gift</p>
+            <p className="type-body-md text-on-surface-variant">{gift.items.map((item) => giftItemLabel(item)).join(" · ")}</p>
+            {gift.message && <p className="mt-1 type-body-md text-on-surface">“{gift.message}”</p>}
+          </div>
+        )}
         <dl className="flex flex-col gap-1.5 border-t border-outline-variant pt-gutter-sm type-body-md">
           <Row label="Items" value={formatInr(order.subtotalPaise)} />
           {order.discountPaise > 0 && <Row label={`Coupon${order.couponCodeSnapshot ? ` (${order.couponCodeSnapshot})` : ""}`} value={`−${formatInr(order.discountPaise)}`} />}
           <Row label="Shipping" value={order.shippingPaise === 0 ? "Free" : formatInr(order.shippingPaise)} />
+          {order.giftPackPaise > 0 && <Row label="Gift pack" value={formatInr(order.giftPackPaise)} />}
           {order.codFeePaise > 0 && <Row label="Cash on Delivery fee" value={formatInr(order.codFeePaise)} />}
           <div className="flex items-baseline justify-between pt-1">
             <dt className="type-title-md text-on-surface">Total</dt>

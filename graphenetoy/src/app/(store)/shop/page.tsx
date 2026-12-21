@@ -149,7 +149,7 @@ async function Shop({ searchParams }: { searchParams: Promise<SearchParams> }) {
 
   return (
     <ShopNavigationProvider>
-      <div className="flex flex-col gap-gutter-lg">
+      <div className="flex flex-col gap-gutter-xl">
         <header className="flex flex-col gap-gutter-xs">
           <nav aria-label="Breadcrumb" className="type-label-sm text-on-surface-variant">
             <Link href="/" className="hover:text-primary">
@@ -168,7 +168,7 @@ async function Shop({ searchParams }: { searchParams: Promise<SearchParams> }) {
         <div className="flex flex-col gap-gutter-md lg:flex-row lg:items-start lg:gap-gutter-xl">
           <ShopFilters categories={categories} brands={brands} ageCounts={ageCounts} active={active} total={result.total} />
 
-          <div className="flex min-w-0 flex-1 flex-col gap-gutter-md">
+          <div className="flex min-w-0 flex-1 flex-col gap-gutter-lg">
             <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
               <div className="flex items-center gap-gutter-sm">
                 {/* The phone "Filters" button is rendered by <ShopFilters> above. */}
@@ -198,7 +198,7 @@ async function Shop({ searchParams }: { searchParams: Promise<SearchParams> }) {
 
             <ResultsRegion className="flex flex-col gap-gutter-xl">
               {result.items.length > 0 ? (
-                <ul key={filterKey} className="grid grid-cols-2 gap-gutter-sm sm:gap-gutter-md lg:grid-cols-3 xl:grid-cols-4">
+                <ul key={filterKey} className="grid grid-cols-1 gap-x-gutter-lg gap-y-gutter-xl min-[540px]:grid-cols-2 xl:grid-cols-3">
                   {result.items.map((product, i) => (
                     <li key={product.id}>
                       <ShopProductCard product={product} index={i} />
@@ -240,7 +240,7 @@ function ShopSkeleton() {
             <div key={i} className="h-8 animate-pulse rounded-md bg-surface-container" />
           ))}
         </div>
-        <div className="grid flex-1 grid-cols-2 gap-gutter-md lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid flex-1 grid-cols-1 gap-x-gutter-lg gap-y-gutter-xl min-[540px]:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: SHOP_PAGE_SIZE }, (_, i) => (
             <ShopProductCardSkeleton key={i} />
           ))}

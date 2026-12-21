@@ -16,6 +16,8 @@ export type PricedLine = { unitPricePaise: number; quantity: number };
 
 export type OrderTotals = {
   subtotalPaise: number;
+  /** Gift pack (boxes, bags, treats, extras), priced by the server. Part of the total, not discounted. */
+  giftPackPaise: number;
   /** Coupon discount taken off the items subtotal. */
   discountPaise: number;
   shippingPaise: number;
@@ -38,20 +40,24 @@ export function priceOrder(
   discountPaise = 0,
   /** COD takes an online advance. Off only when online payment can't run (local development). */
   codAdvance = true,
+  /** Price of the gift pack, if any. Added to the total and counted for the COD limit. */
+  giftPackPaise = 0,
 ): OrderTotals {
   const subtotalPaise = lines.reduce((sum, line) => sum + line.unitPricePaise * line.quantity, 0);
   const shippingPaise =
     subtotalPaise === 0 || subtotalPaise >= FREE_SHIPPING_THRESHOLD_PAISE ? 0 : SHIPPING_FEE_PAISE;
   const discount = Math.min(Math.max(0, discountPaise), subtotalPaise);
-  const codAllowed = subtotalPaise > 0 && subtotalPaise - discount + shippingPaise <= COD_MAX_ORDER_PAISE;
+  const gift = Math.max(0, giftPackPaise);
+  const codAllowed = subtotalPaise > 0 && subtotalPaise - discount + shippingPaise + gift <= COD_MAX_ORDER_PAISE;
   const codFeePaise = payment === "COD" ? COD_FEE_PAISE : 0;
-  const totalPaise = subtotalPaise - discount + shippingPaise + codFeePaise;
+  const totalPaise = subtotalPaise - discount + shippingPaise + codFeePaise + gift;
   const advancePaise =
     payment === "COD" && codAdvance && totalPaise > 0
       ? Math.min(totalPaise, Math.max(MIN_ONLINE_CHARGE_PAISE, Math.ceil((totalPaise * COD_ADVANCE_PERCENT) / 100)))
       : 0;
   return {
     subtotalPaise,
+    giftPackPaise: gift,
     discountPaise: discount,
     shippingPaise,
     codFeePaise,

@@ -1,10 +1,12 @@
 import "server-only";
 
 import type { OrderStatus, Prisma } from "@/generated/prisma/client";
+import { sortedBy } from "@/lib/lock-order";
 import { prisma } from "@/lib/prisma";
 import { AppError, notFound } from "@/server/api/errors";
 
 import { releaseCoupon } from "@/modules/coupons/service";
+import { restockGiftStock } from "@/modules/gift-pack/service";
 
 import { PAGE_SIZE } from "./guard";
 
@@ -101,7 +103,7 @@ export async function getOrderForAdmin(id: string) {
       user: { select: { id: true, name: true, email: true, phoneNumber: true } },
       items: { orderBy: { createdAt: "asc" } },
       paymentAttempts: { orderBy: { createdAt: "desc" }, include: { refunds: true } },
-      shipments: { orderBy: { createdAt: "desc" } },
+      shipments: { orderBy: { createdAt: "desc" }, include: { events: { orderBy: { eventTime: "desc" }, take: 40 } } },
     },
   });
   if (!order) return null;
@@ -118,7 +120,7 @@ type Tx = Prisma.TransactionClient;
 
 /** Gives committed stock back when an order is cancelled before it ships. */
 async function restock(tx: Tx, orderId: string, adminId: string) {
-  const reservations = await tx.inventoryReservation.findMany({ where: { orderId } });
+  const reservations = await tx.inventoryReservation.findMany({ where: { orderId } }).then(sortedBy("variantId"));
   for (const reservation of reservations) {
     if (reservation.status === "COMMITTED") {
       await tx.$executeRaw`
@@ -146,6 +148,7 @@ async function restock(tx: Tx, orderId: string, adminId: string) {
       });
     }
   }
+  await restockGiftStock(tx, orderId);
 }
 
 /** Moves an order one step forward, or cancels it. Locks the row so two admins can't race. */
@@ -168,6 +171,10 @@ export async function changeOrderStatus(orderId: string, to: OrderStatus, adminI
           "CONFLICT",
           "This order was paid online. Cancelling needs a refund, which isn't built yet: refund it in the Razorpay dashboard, then cancel.",
         );
+      }
+      const booked = await tx.shipment.findFirst({ where: { orderId, status: { not: "CANCELLED" }, awbNumber: { not: null } }, select: { awbNumber: true } });
+      if (booked) {
+        throw new AppError("CONFLICT", `This order already has a Delhivery shipment (AWB ${booked.awbNumber}). Cancel that shipment in the Delhivery panel first, then cancel the order.`);
       }
       if (!reason?.trim()) throw new AppError("VALIDATION_ERROR", "Give a reason for cancelling.");
       await restock(tx, orderId, adminId);

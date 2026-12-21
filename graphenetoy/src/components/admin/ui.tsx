@@ -3,6 +3,10 @@ import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 
 import type { OrderStatus } from "@/generated/prisma/client";
+import { badgeVariants } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { Card as ShadCard, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table as ShadTable, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
 // Small building blocks shared by the admin pages. Server components (no state).
@@ -10,13 +14,11 @@ import { cn } from "@/lib/utils";
 export const fieldClass =
   "w-full rounded-md border border-outline bg-surface-container-lowest px-3 py-2 type-body-md text-on-surface placeholder:text-on-surface-variant/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60";
 
+// Admin buttons are shadcn's Button variants as class names, so they work on <button>, <Link> and <a>.
 export const buttonClass = {
-  primary:
-    "inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-2 type-label-lg text-on-primary shadow-sm motion-state-change hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50",
-  secondary:
-    "inline-flex items-center justify-center gap-2 rounded-full border border-outline bg-surface-container-lowest px-4 py-2 type-label-lg text-on-surface motion-state-change hover:bg-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50",
-  danger:
-    "inline-flex items-center justify-center gap-2 rounded-full border border-secondary bg-surface-container-lowest px-4 py-2 type-label-lg text-secondary motion-state-change hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary disabled:opacity-50",
+  primary: buttonVariants({ variant: "default", size: "lg" }),
+  secondary: buttonVariants({ variant: "outline", size: "lg" }),
+  danger: buttonVariants({ variant: "destructive", size: "lg" }),
 } as const;
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
@@ -33,15 +35,15 @@ export function PageHeader({ title, description, actions }: { title: string; des
 
 export function Card({ title, action, children, className }: { title?: string; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-xl border border-outline-variant bg-surface-container-lowest shadow-sm", className)}>
+    <ShadCard className={cn("gap-0 py-0 shadow-xs", className)}>
       {title && (
-        <div className="flex items-center justify-between gap-3 border-b border-outline-variant px-5 py-3.5">
-          <h2 className="type-title-md text-on-surface">{title}</h2>
+        <CardHeader className="flex flex-row items-center justify-between gap-3 border-b px-5 py-3.5">
+          <CardTitle className="type-title-md text-foreground">{title}</CardTitle>
           {action}
-        </div>
+        </CardHeader>
       )}
-      <div className="p-5">{children}</div>
-    </section>
+      <CardContent className="p-5">{children}</CardContent>
+    </ShadCard>
   );
 }
 
@@ -57,19 +59,21 @@ const ORDER_BADGE: Record<OrderStatus, string> = {
   RETURNED: "bg-surface-container text-on-surface-variant",
 };
 
+const badgeBase = cn(badgeVariants({ variant: "secondary" }), "h-auto border-transparent px-2.5 py-0.5 type-label-sm");
+
 export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "good" | "warn" | "bad" | "info" }) {
   const tones = {
-    neutral: "bg-surface-container text-on-surface-variant",
+    neutral: "bg-muted text-muted-foreground",
     good: "bg-emerald-100 text-emerald-900",
     warn: "bg-amber-100 text-amber-900",
     bad: "bg-rose-100 text-rose-900",
     info: "bg-sky-100 text-sky-900",
   } as const;
-  return <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 type-label-sm whitespace-nowrap", tones[tone])}>{children}</span>;
+  return <span className={cn(badgeBase, tones[tone])}>{children}</span>;
 }
 
 export function OrderBadge({ status, label }: { status: OrderStatus; label: string }) {
-  return <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 type-label-sm whitespace-nowrap", ORDER_BADGE[status])}>{label}</span>;
+  return <span className={cn(badgeBase, ORDER_BADGE[status])}>{label}</span>;
 }
 
 /** Link-based filter tabs; the active one is solid. */
@@ -180,22 +184,22 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
   );
 }
 
-/** Table shell: horizontally scrollable on small screens. */
+/** Table shell (shadcn Table): horizontally scrollable on small screens. */
 export function Table({ head, children }: { head: string[]; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-outline-variant bg-surface-container-lowest shadow-sm">
-      <table className="w-full min-w-[640px] border-collapse text-left">
-        <thead>
-          <tr className="border-b border-outline-variant bg-surface-container-low">
+    <div className="overflow-hidden rounded-xl bg-card shadow-xs ring-1 ring-foreground/10">
+      <ShadTable className="min-w-[640px]">
+        <TableHeader className="bg-muted/50">
+          <TableRow className="hover:bg-transparent">
             {head.map((h, i) => (
-              <th key={i} scope="col" className="px-4 py-3 type-label-sm font-semibold tracking-wide text-on-surface-variant uppercase">
+              <TableHead key={i} scope="col" className="h-11 px-4 type-label-sm font-semibold tracking-wide text-muted-foreground uppercase">
                 {h}
-              </th>
+              </TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-outline-variant">{children}</tbody>
-      </table>
+          </TableRow>
+        </TableHeader>
+        <TableBody className="[&_tr]:border-b [&_tr]:transition-colors [&_tr:hover]:bg-muted/40 [&_tr:last-child]:border-0">{children}</TableBody>
+      </ShadTable>
     </div>
   );
 }

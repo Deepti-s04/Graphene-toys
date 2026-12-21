@@ -20,6 +20,9 @@ import { requireEnv } from "@/lib/env";
 const ENDPOINTS = {
   serviceability: "/c/api/pin-codes/json/",
   tracking: "/api/v1/packages/json/",
+  createShipment: "/api/cmu/create.json",
+  packingSlip: "/api/p/packing_slip",
+  pickup: "/fm/request/new/",
 } as const;
 
 /** Delhivery B2C FAQ limit: up to 50 AWBs per tracking request (RFC §8.2). */
@@ -31,6 +34,11 @@ export class DelhiveryError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    /**
+     * True when Delhivery answered and clearly refused (an HTTP 4xx, or a "not created" reply), so
+     * nothing was booked. False for anything unclear (a 5xx): Delhivery may have booked it anyway.
+     */
+    readonly definite = false,
   ) {
     super(message);
     this.name = "DelhiveryError";
@@ -83,6 +91,111 @@ export async function checkPincodeServiceability(pincode: string) {
   );
   const record = data.delivery_codes[0]?.postal_code;
   return { pincode: pin, serviceable: record !== undefined, raw: record ?? null };
+}
+
+// --- Create shipment and label ---------------------------------------------------
+
+const createShipmentResponse = z.looseObject({
+  success: z.boolean().optional(),
+  rmk: z.string().optional(),
+  packages: z
+    .array(z.looseObject({ status: z.string().optional(), waybill: z.string().optional(), remarks: z.union([z.string(), z.array(z.string())]).optional() }))
+    .optional(),
+});
+
+/**
+ * Creates one shipment (Delhivery calls it "manifesting") and returns its AWB. The body is
+ * form-encoded `format=json&data=<json>`. Never call inside a database transaction.
+ * The request body contains customer details: don't log it.
+ */
+export async function createShipment(request: unknown): Promise<{ awb: string }> {
+  const { DELHIVERY_API_TOKEN, DELHIVERY_BASE_URL } = requireEnv("DELHIVERY_API_TOKEN", "DELHIVERY_BASE_URL");
+  const response = await fetch(new URL(ENDPOINTS.createShipment, DELHIVERY_BASE_URL), {
+    method: "POST",
+    headers: {
+      Authorization: `Token ${DELHIVERY_API_TOKEN}`,
+      Accept: "application/json",
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ format: "json", data: JSON.stringify(request) }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS * 2),
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    // A 4xx (except a request timeout) is a clear refusal. A 5xx may have been processed anyway.
+    const refused = response.status >= 400 && response.status < 500 && response.status !== 408;
+    throw new DelhiveryError(`Delhivery rejected the shipment: ${response.status}`, response.status, refused);
+  }
+
+  const parsed = createShipmentResponse.parse(await response.json());
+  const pkg = parsed.packages?.[0];
+  if (!parsed.success || !pkg?.waybill) {
+    // Only Delhivery's own message, never the request we sent.
+    const reason = Array.isArray(pkg?.remarks) ? pkg.remarks.join(" ") : (pkg?.remarks ?? parsed.rmk ?? "No reason given.");
+    throw new DelhiveryError(`Delhivery didn't create the shipment: ${reason}`.slice(0, 300), undefined, true);
+  }
+  return { awb: pkg.waybill };
+}
+
+/**
+ * Looks a parcel up by our own reference (the order number we sent when booking). Used to find out
+ * whether a booking whose answer we never saw (a timeout, a 5xx) actually went through, so the same
+ * order is never booked twice. Returns the AWB, null when Delhivery has no such parcel, and throws
+ * when the answer can't be understood (the caller must then NOT assume it wasn't booked).
+ */
+export async function findAwbByReference(reference: string): Promise<string | null> {
+  const data = (await delhiveryGet(ENDPOINTS.tracking, { ref_ids: reference })) as {
+    ShipmentData?: { Shipment?: { AWB?: string } }[];
+  } | null;
+  if (!data || typeof data !== "object" || !Array.isArray(data.ShipmentData)) {
+    throw new DelhiveryError("Delhivery's lookup reply wasn't understood.");
+  }
+  const awb = data.ShipmentData[0]?.Shipment?.AWB;
+  return awb ? String(awb) : null;
+}
+
+/** The printable label's download link for an AWB, or null if Delhivery doesn't return one. */
+export async function fetchLabelLink(awb: string): Promise<string | null> {
+  const data = (await delhiveryGet(ENDPOINTS.packingSlip, { wbns: awb, pdf: "true" })) as { packages?: { pdf_download_link?: string }[] };
+  return data?.packages?.[0]?.pdf_download_link ?? null;
+}
+
+// --- Pickup request --------------------------------------------------------------
+
+export type PickupRequestInput = {
+  /** YYYY-MM-DD, India date. */
+  date: string;
+  /** HH:MM:SS, India time. */
+  time: string;
+  pickupLocationName: string;
+  packageCount: number;
+};
+
+/** The body sent to Delhivery's pickup request API. Shown in the dry run too. */
+export function pickupRequestBody(input: PickupRequestInput) {
+  return {
+    pickup_time: input.time,
+    pickup_date: input.date,
+    pickup_location: input.pickupLocationName,
+    expected_package_count: input.packageCount,
+  };
+}
+
+/** Asks Delhivery to send a courier to the warehouse. Returns Delhivery's pickup id when it gives one. */
+export async function requestPickup(input: PickupRequestInput): Promise<{ pickupId: string | null }> {
+  const { DELHIVERY_API_TOKEN, DELHIVERY_BASE_URL } = requireEnv("DELHIVERY_API_TOKEN", "DELHIVERY_BASE_URL");
+  const response = await fetch(new URL(ENDPOINTS.pickup, DELHIVERY_BASE_URL), {
+    method: "POST",
+    headers: { Authorization: `Token ${DELHIVERY_API_TOKEN}`, Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(pickupRequestBody(input)),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS * 2),
+    cache: "no-store",
+  });
+  const body = (await response.json().catch(() => ({}))) as { pickup_id?: string | number; message?: string; error?: string; detail?: string };
+  if (!response.ok) {
+    throw new DelhiveryError(`Delhivery didn't schedule the pickup: ${body.message ?? body.error ?? body.detail ?? response.status}`.slice(0, 300), response.status);
+  }
+  return { pickupId: body.pickup_id != null ? String(body.pickup_id) : null };
 }
 
 // --- Tracking ----------------------------------------------------------------

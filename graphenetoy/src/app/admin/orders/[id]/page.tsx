@@ -5,8 +5,12 @@ import { Suspense } from "react";
 
 import { Badge, Card, OrderBadge, PageHeader, dateTime } from "@/components/admin/ui";
 import { OrderControls } from "@/components/admin/order-controls";
+import { ShipmentCard } from "@/components/admin/shipment-card";
 import { formatInr } from "@/lib/money";
+import { giftItemLabel, readGiftPackSnapshot } from "@/modules/checkout/gift-pack";
 import { CANCELLABLE, NEXT_STATUS, STATUS_LABEL, getOrderForAdmin } from "@/modules/admin/orders";
+import { SHIPPABLE_STATUSES, isAutoCreate, isDryRun } from "@/modules/shipping/service";
+import { STATUS_LABEL as STATUS_LABEL_SHIPMENT } from "@/modules/shipping/tracking-map";
 import { requireAdmin } from "@/server/authz";
 
 export const metadata = { title: "Order" };
@@ -30,6 +34,7 @@ async function Order({ params }: { params: PageProps<"/admin/orders/[id]">["para
   const a = (order.deliveryAddressSnapshot ?? {}) as Snapshot;
   const next = NEXT_STATUS[order.status] ?? null;
   const payment = order.paymentAttempts[0];
+  const gift = readGiftPackSnapshot(order.giftPackSnapshot);
 
   return (
     <>
@@ -70,6 +75,7 @@ async function Order({ params }: { params: PageProps<"/admin/orders/[id]">["para
               <Row label="Subtotal" value={formatInr(order.subtotalPaise)} />
               {order.discountPaise > 0 && <Row label="Discount" value={`− ${formatInr(order.discountPaise)}`} />}
               <Row label="Shipping" value={order.shippingPaise === 0 ? "Free" : formatInr(order.shippingPaise)} />
+              {order.giftPackPaise > 0 && <Row label="Gift pack" value={formatInr(order.giftPackPaise)} />}
               {order.codFeePaise > 0 && <Row label="COD fee" value={formatInr(order.codFeePaise)} />}
               {order.taxPaise > 0 && <Row label="Tax" value={formatInr(order.taxPaise)} />}
               <div className="flex justify-between border-t border-outline-variant pt-2 type-title-md">
@@ -78,6 +84,37 @@ async function Order({ params }: { params: PageProps<"/admin/orders/[id]">["para
               </div>
             </dl>
           </Card>
+
+          {gift && (
+            <Card title="Gift pack: pack this by hand">
+              <ul className="divide-y divide-outline-variant">
+                {gift.items.map((item) => (
+                  <li key={item.id} className="flex items-baseline justify-between gap-4 py-2 first:pt-0 last:pb-0">
+                    <span className="type-body-md">
+                      {giftItemLabel(item)} <span className="type-label-sm text-on-surface-variant">· {item.group}</span>
+                    </span>
+                    <span className="type-label-lg tabular-nums">{item.linePaise === 0 ? "Free" : formatInr(item.linePaise)}</span>
+                  </li>
+                ))}
+              </ul>
+              <dl className="mt-4 flex flex-col gap-2 border-t border-outline-variant pt-4 type-body-md">
+                <div>
+                  <dt className="type-label-sm text-on-surface-variant">Message for the card or tag</dt>
+                  <dd>{gift.message || "None"}</dd>
+                </div>
+                {gift.note && (
+                  <div>
+                    <dt className="type-label-sm text-on-surface-variant">How to split across boxes</dt>
+                    <dd>{gift.note}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt className="type-label-sm text-on-surface-variant">Prices</dt>
+                  <dd>{gift.hidePrices ? "Leave the price list out of the box (invoice goes to the buyer by email)." : "Fine to include the invoice in the box."}</dd>
+                </div>
+              </dl>
+            </Card>
+          )}
 
           <Card title="Payment">
             {order.paymentMethod === "COD" ? (
@@ -143,6 +180,34 @@ async function Order({ params }: { params: PageProps<"/admin/orders/[id]">["para
             {payment?.status === "CAPTURED" && CANCELLABLE.includes(order.status) && (
               <p className="mt-3 type-label-sm text-on-surface-variant">Paid online: cancelling needs a refund, which isn&apos;t built yet.</p>
             )}
+          </Card>
+
+          <Card title="Shipping">
+            <ShipmentCard
+              orderId={order.id}
+              dryRun={isDryRun()}
+              shipments={order.shipments.map((s) => ({
+                id: s.id,
+                awb: s.awbNumber,
+                status: s.status,
+                statusLabel: STATUS_LABEL_SHIPMENT[s.status],
+                labelUrl: s.labelUrl,
+                createdAt: s.createdAt.toISOString(),
+                note: s.lastProviderStatus,
+                expectedDeliveryAt: s.expectedDeliveryAt?.toISOString() ?? null,
+                lastLocation: s.lastLocation,
+                events: s.events.map((e) => ({ id: e.id, at: e.eventTime.toISOString(), label: STATUS_LABEL_SHIPMENT[e.normalizedStatus], detail: e.instructions, location: e.location })),
+              }))}
+              auto={isAutoCreate()}
+              canCreate={(SHIPPABLE_STATUSES as readonly string[]).includes(order.status) && !order.shipments.some((s) => s.status !== "CANCELLED")}
+              blockedReason={
+                order.shipments.some((s) => s.status !== "CANCELLED")
+                  ? null
+                  : (SHIPPABLE_STATUSES as readonly string[]).includes(order.status)
+                    ? null
+                    : "A shipment can be created once the order is confirmed and until it ships."
+              }
+            />
           </Card>
 
           <Card title="Customer">

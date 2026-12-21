@@ -62,3 +62,12 @@ export function checkCoupon(rule: CouponRule, subtotalPaise: number, shopper: Co
   if (discountPaise <= 0) return { ok: false, reason: "This code doesn't apply to your bag." };
   return { ok: true, discountPaise };
 }
+
+/**
+ * Errors from re-checking an applied coupon that say nothing about the coupon itself (too many
+ * requests, a temporary problem). The checkout keeps the coupon applied on these instead of dropping it:
+ * placing the order checks the code again on the server, so keeping it can't cost anyone money.
+ */
+export function couponStaysOnError(code: string): boolean {
+  return code === "RATE_LIMITED" || code === "SERVICE_UNAVAILABLE" || code === "INTERNAL_ERROR";
+}

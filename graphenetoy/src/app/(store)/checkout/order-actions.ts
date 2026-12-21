@@ -15,7 +15,7 @@ import type { PlaceOrderResult, VerifyPaymentResult } from "@/modules/checkout/t
 export async function placeOrderAction(input: unknown): Promise<ActionResult<PlaceOrderResult>> {
   return runAction("placeOrder", async () => {
     const session = await requireApiUser();
-    await enforceRateLimit("checkout.place", session.user.id, "Too many attempts. Wait a few minutes and try again.");
+    await enforceRateLimit("checkout.place", session.user.id, "Too many attempts. Wait a few minutes and try again.", { failClosed: true });
     const data = parseOrThrow(placeOrderSchema, input);
     return placeOrder({ id: session.user.id, email: session.user.email }, data);
   });
@@ -24,7 +24,7 @@ export async function placeOrderAction(input: unknown): Promise<ActionResult<Pla
 export async function verifyPaymentAction(input: unknown): Promise<ActionResult<VerifyPaymentResult>> {
   return runAction("verifyPayment", async () => {
     const session = await requireApiUser();
-    await enforceRateLimit("checkout.verify", session.user.id);
+    await enforceRateLimit("checkout.verify", session.user.id, undefined, { failClosed: true });
     return verifyPayment(session.user.id, parseOrThrow(verifyPaymentSchema, input));
   });
 }

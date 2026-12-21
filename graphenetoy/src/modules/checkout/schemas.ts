@@ -4,6 +4,8 @@ import { MAX_LINE_QTY } from "@/modules/catalog/constants";
 
 import { couponCodeSchema } from "@/modules/coupons/schemas";
 
+import { giftPackSchema } from "./gift-pack";
+
 import { PAYMENT_CHOICES } from "./constants";
 
 const id = z.string().min(1).max(64);
@@ -21,6 +23,8 @@ export const placeOrderSchema = z.object({
   payment: z.enum(PAYMENT_CHOICES),
   /** Optional coupon code. The server re-checks it and works out the discount itself. */
   couponCode: couponCodeSchema.optional(),
+  /** Optional gift packing: option ids, quantities and text. The server prices it from the database. */
+  giftPack: giftPackSchema.optional(),
   /** Random per checkout attempt, so a double click or retry returns the same order. */
   attemptKey: z.string().regex(/^[A-Za-z0-9-]{16,64}$/),
 });

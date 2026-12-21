@@ -87,13 +87,13 @@ export async function listProducts(query: ProductListQuery): Promise<ProductList
   };
 }
 
-/** Average stars and count of published reviews for the cards on one page (one grouped query). */
+/** Average stars and count of published verified-purchase reviews for the cards on one page (one grouped query). */
 async function ratingsFor(productIds: string[]): Promise<Map<string, { average: number; count: number }>> {
   const map = new Map<string, { average: number; count: number }>();
   if (productIds.length === 0) return map;
   const groups = await prisma.review.groupBy({
     by: ["productId"],
-    where: { productId: { in: productIds }, status: "PUBLISHED" },
+    where: { productId: { in: productIds }, status: "PUBLISHED", verifiedPurchase: true },
     _avg: { rating: true },
     _count: { _all: true },
   });
@@ -137,6 +137,7 @@ function toProductCard(row: ProductCardRow): ProductCard {
     slug: row.slug,
     name: row.name,
     shortDescription: row.shortDescription,
+    amazonAsin: row.amazonAsin,
     category: { slug: row.categorySlug, name: row.categoryName },
     brand: row.brandSlug && row.brandName ? { slug: row.brandSlug, name: row.brandName } : null,
     ageMin: row.ageMin,
@@ -228,6 +229,7 @@ async function getProductContent(slug: string): Promise<ProductContent | null> {
     slug: product.slug,
     name: product.name,
     shortDescription: product.shortDescription,
+    amazonAsin: product.amazonAsin,
     description: product.description,
     highlights: stringList(product.highlights),
     playSteps: stringList(product.playSteps),

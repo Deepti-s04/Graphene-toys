@@ -170,7 +170,7 @@ async function Product({ params }: { params: PageProps<"/shop/[slug]">["params"]
             )}
 
             <BuyBox
-              product={{ id: product.id, slug: product.slug, name: product.name, image: images[0]?.url ?? null }}
+              product={{ id: product.id, slug: product.slug, name: product.name, image: images[0]?.url ?? null, amazonAsin: product.amazonAsin }}
               variants={product.variants}
               options={product.options}
             />

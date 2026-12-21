@@ -40,6 +40,8 @@ export type ProductCard = {
   slug: string;
   name: string;
   shortDescription: string | null;
+  /** Amazon India listing id, when the toy has one. */
+  amazonAsin: string | null;
   category: CategoryRef;
   brand: BrandRef | null;
   ageMin: number | null;
@@ -94,6 +96,8 @@ export type ProductDetail = {
   slug: string;
   name: string;
   shortDescription: string | null;
+  /** Amazon India listing id, when the toy has one. */
+  amazonAsin: string | null;
   description: string;
   highlights: string[];
   /** Product page tabs (ADR-017). Empty when the product has none. */

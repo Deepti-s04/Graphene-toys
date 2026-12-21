@@ -6,6 +6,7 @@ import { Check, ChevronDown, LoaderCircle, Tag, X } from "lucide-react";
 import { applyCouponAction, listOffersAction } from "@/app/(store)/checkout/coupon-actions";
 import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { couponStaysOnError } from "@/modules/coupons/rules";
 import type { AppliedCoupon, Offer } from "@/modules/coupons/types";
 
 type BagLine = { variantId: string; quantity: number };
@@ -41,23 +42,29 @@ export function CouponBox({
   useEffect(() => {
     if (!bagKey) return;
     let cancelled = false;
-    void (async () => {
-      const result = await listOffersAction({ items: bag() });
-      if (!cancelled && result.ok) setOffers(result.data);
-      const active = current();
-      if (active) {
-        const check = await applyCouponAction({ code: active.code, items: bag() });
-        if (cancelled) return;
-        if (check.ok) {
-          if (check.data.discountPaise !== active.discountPaise) update(check.data);
-        } else {
-          update(null);
-          setError(`${active.code} was removed: ${check.message}`);
+    // Wait a moment, so a run of quantity clicks makes one check and not one per click.
+    const timer = setTimeout(() => {
+      void (async () => {
+        const result = await listOffersAction({ items: bag() });
+        if (!cancelled && result.ok) setOffers(result.data);
+        const active = current();
+        if (active) {
+          const check = await applyCouponAction({ code: active.code, items: bag() });
+          if (cancelled) return;
+          if (check.ok) {
+            if (check.data.discountPaise !== active.discountPaise) update(check.data);
+          } else if (!couponStaysOnError(check.code)) {
+            update(null);
+            setError(`${active.code} was removed: ${check.message}`);
+          }
+          // Otherwise (too many requests, or a temporary problem) the coupon stays: placing the
+          // order checks it again on the server, so a wrong guess here can't cost anyone money.
         }
-      }
-    })();
+      })();
+    }, 500);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [bagKey]);
 

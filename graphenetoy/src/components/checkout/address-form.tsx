@@ -74,6 +74,7 @@ const newToken = () => crypto.randomUUID();
 export function AddressDialog({
   address,
   defaultName,
+  defaultPhone,
   mapsEnabled,
   onClose,
   onSaved,
@@ -81,13 +82,15 @@ export function AddressDialog({
   /** Edit this one; omit to add a new address. */
   address?: AddressDto;
   defaultName?: string;
+  /** The account's OTP-verified mobile number, offered as a starting value for a new address. */
+  defaultPhone?: string;
   mapsEnabled: boolean;
   onClose: () => void;
   onSaved: (address: AddressDto) => void;
 }) {
   const titleId = useId();
   const [values, setValues] = useState<Values>(() =>
-    address ? fromAddress(address) : { ...EMPTY, fullName: defaultName ?? "" },
+    address ? fromAddress(address) : { ...EMPTY, fullName: defaultName ?? "", phone: defaultPhone ?? "" },
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
