@@ -33,6 +33,8 @@ import { MAX_LINE_QTY } from "@/modules/catalog/constants";
 import type { BagVariantDto } from "@/modules/catalog/types";
 import type { AddressDto } from "@/modules/addresses/types";
 import { COD_ADVANCE_PERCENT, FREE_SHIPPING_THRESHOLD_PAISE as FREE_SHIPPING_PAISE, RESERVATION_MINUTES, type PaymentChoice } from "@/modules/checkout/constants";
+import { GiftPackSection } from "@/components/checkout/gift-pack-section";
+import { giftBoxCount, giftPackPaise, toGiftPackInput, type GiftOption, type GiftPackDraft } from "@/modules/checkout/gift-pack";
 import { priceOrder } from "@/modules/checkout/pricing";
 import type { AppliedCoupon } from "@/modules/coupons/types";
 
@@ -44,7 +46,7 @@ import type { AppliedCoupon } from "@/modules/coupons/types";
 // counts as paid.
 
 /** Signed-in shopper's details for checkout; null when signed out. */
-export type CheckoutAccount = { name: string; addresses: AddressDto[] } | null;
+export type CheckoutAccount = { name: string; phone: string | null; addresses: AddressDto[] } | null;
 
 type Phase = "idle" | "placing" | "paying" | "verifying" | "done";
 
@@ -67,10 +69,13 @@ export function CheckoutReview({
   account,
   mapsEnabled,
   onlinePaymentEnabled,
+  giftOptions,
 }: {
   account: CheckoutAccount;
   mapsEnabled: boolean;
   onlinePaymentEnabled: boolean;
+  /** Gift packing choices with live prices and stock; empty hides the section. */
+  giftOptions: GiftOption[];
 }) {
   const router = useRouter();
   const { bag, bagReady, toys, changeQty, syncBagItems } = useStorefront();
@@ -84,6 +89,7 @@ export function CheckoutReview({
   const [phase, setPhase] = useState<Phase>("idle");
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
+  const [giftPack, setGiftPack] = useState<GiftPackDraft | null>(null);
   // Same key for retries of the same checkout, so the server returns the same order.
   const attemptKey = useRef<string | null>(null);
 
@@ -172,11 +178,16 @@ export function CheckoutReview({
   const checking = rows.some((row) => row.kind === "pending") && !failed;
   const blocked = rows.filter((row) => row.kind === "unavailable" || row.kind === "sample").length;
 
+  // Gift pack: the choice sent to the server, and its price for display (the server prices it again).
+  const giftInput = giftPack ? toGiftPackInput(giftPack) : null;
+  const giftBoxes = giftInput ? giftBoxCount(giftInput.items, giftOptions) : 0;
+  const giftPaise = giftInput ? giftPackPaise(giftInput.items, giftOptions) : 0;
+
   // Display only; the server prices the order again with the same function.
-  const draft = priceOrder(buyable.map((row) => ({ unitPricePaise: row.live.price.pricePaise, quantity: row.qty })), null, coupon?.discountPaise ?? 0, onlinePaymentEnabled);
+  const draft = priceOrder(buyable.map((row) => ({ unitPricePaise: row.live.price.pricePaise, quantity: row.qty })), null, coupon?.discountPaise ?? 0, onlinePaymentEnabled, giftPaise);
   const chosen: PaymentChoice | null =
     payment === "COD" ? (draft.codAllowed ? "COD" : null) : onlinePaymentEnabled ? payment : null;
-  const totals = priceOrder(buyable.map((row) => ({ unitPricePaise: row.live.price.pricePaise, quantity: row.qty })), chosen, coupon?.discountPaise ?? 0, onlinePaymentEnabled);
+  const totals = priceOrder(buyable.map((row) => ({ unitPricePaise: row.live.price.pricePaise, quantity: row.qty })), chosen, coupon?.discountPaise ?? 0, onlinePaymentEnabled, giftPaise);
   const subtotal = totals.subtotalPaise;
   const savings = mrpTotal - subtotal;
   const toFreeShipping = Math.max(FREE_SHIPPING_PAISE - subtotal, 0);
@@ -189,7 +200,9 @@ export function CheckoutReview({
       ? "Add a delivery address to continue."
       : !chosen
         ? "Choose a payment method."
-        : checking
+        : giftPack && giftBoxes === 0
+          ? "Add a gift box, or switch gift packing off."
+          : checking
           ? "Checking prices…"
           : failed
             ? failed
@@ -212,7 +225,7 @@ export function CheckoutReview({
     attemptKey.current ??= crypto.randomUUID();
     const items = buyable.map((row) => ({ variantId: row.id, quantity: row.qty }));
 
-    const result = await placeOrderAction({ items, addressId, payment: chosen, attemptKey: attemptKey.current, couponCode: coupon?.code });
+    const result = await placeOrderAction({ items, addressId, payment: chosen, attemptKey: attemptKey.current, couponCode: coupon?.code, giftPack: giftInput ?? undefined });
     if (!result.ok) {
       if (result.code === "CONFLICT") attemptKey.current = null; // timed out or stock changed: start fresh
       setPhase("idle");
@@ -369,12 +382,14 @@ export function CheckoutReview({
           ))}
         </ul>
       </section>
+      {giftOptions.length > 0 && <GiftPackSection options={giftOptions} value={giftPack} onChange={setGiftPack} />}
       </div>
 
       {dialog && account && (
         <AddressDialog
           address={dialog.address}
           defaultName={account.name}
+          defaultPhone={account.phone ?? undefined}
           mapsEnabled={mapsEnabled}
           onClose={() => setDialog(null)}
           onSaved={onAddressSaved}
@@ -434,7 +449,11 @@ export function CheckoutReview({
               <SummaryRow label={`Coupon (${coupon.code})`} value={`−${formatInr(totals.discountPaise)}`} valueClassName="text-tertiary font-semibold" />
             )}
             {totals.codFeePaise > 0 && <SummaryRow label="Cash on Delivery fee" value={formatInr(totals.codFeePaise)} />}
-            <SummaryRow label="Gift-ready box" value="Free" valueClassName="text-tertiary font-semibold" />
+            {giftPack ? (
+              <SummaryRow label="Gift pack" value={giftPaise === 0 ? "Free" : formatInr(giftPaise)} valueClassName={giftPaise === 0 ? "text-tertiary font-semibold" : undefined} />
+            ) : (
+              <SummaryRow label="Gift-ready box" value="Free" valueClassName="text-tertiary font-semibold" />
+            )}
           </dl>
 
           <div className="flex items-baseline justify-between border-t border-outline-variant pt-gutter-md">

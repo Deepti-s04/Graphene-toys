@@ -13,7 +13,7 @@ import {
   verifyEmailTemplate,
 } from "@/server/emails/templates";
 import { sendEmailNotification } from "@/server/services/notifications";
-import { sendSms } from "@/server/providers/sms";
+import { sendOtpSms } from "@/server/providers/sms";
 
 /**
  * Better Auth server config: the sole identity/session system (RFC §5.2).
@@ -95,7 +95,7 @@ export const auth = betterAuth({
     // Phone OTP sign-in/sign-up. No password: verifying the OTP is the authentication.
     phoneNumber({
       sendOTP: async ({ phoneNumber, code }) => {
-        await sendSms({ to: phoneNumber, text: `Your GrapheneToy verification code is ${code}` });
+        await sendOtpSms({ to: phoneNumber, code });
       },
       signUpOnVerification: {
         getTempEmail: (phoneNumber) => `${phoneNumber}@phone.graphenetoy.invalid`,

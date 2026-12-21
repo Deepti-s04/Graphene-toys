@@ -10,6 +10,7 @@ import { SiteFooter } from "@/components/storefront/site-footer";
 import { SiteHeader } from "@/components/storefront/site-header";
 import { StorefrontProvider } from "@/components/storefront/storefront-provider";
 import { listAddresses } from "@/modules/addresses/service";
+import { listGiftOptions } from "@/modules/gift-pack/service";
 import { listProducts } from "@/modules/catalog/service";
 import { getSession } from "@/server/authz";
 import { isMapsConfigured } from "@/server/providers/google-maps";
@@ -103,10 +104,21 @@ export default function CheckoutPage() {
 async function CheckoutForShopper() {
   const session = await getSession();
   const account: CheckoutAccount = session
-    ? { name: session.user.name, addresses: await listAddresses(session.user.id) }
+    ? {
+        name: session.user.name,
+        // Only a number proven by OTP is offered as a prefill (10 digits, no +91).
+        phone: session.user.phoneNumberVerified ? (session.user.phoneNumber?.replace(/^\+91/, "") ?? null) : null,
+        addresses: await listAddresses(session.user.id),
+      }
     : null;
+  const giftOptions = await listGiftOptions();
   return (
-    <CheckoutReview account={account} mapsEnabled={isMapsConfigured()} onlinePaymentEnabled={isRazorpayConfigured()} />
+    <CheckoutReview
+      account={account}
+      mapsEnabled={isMapsConfigured()}
+      onlinePaymentEnabled={isRazorpayConfigured()}
+      giftOptions={giftOptions}
+    />
   );
 }
 

@@ -13,6 +13,7 @@ export type ProductFormValues = {
   name: string;
   slug: string;
   shortDescription: string;
+  amazonAsin: string;
   description: string;
   categoryId: string;
   brandId: string;
@@ -32,6 +33,7 @@ export const EMPTY_PRODUCT: ProductFormValues = {
   name: "",
   slug: "",
   shortDescription: "",
+  amazonAsin: "",
   description: "",
   categoryId: "",
   brandId: "",
@@ -220,6 +222,9 @@ export function ProductForm({ initial, categories, brands }: { initial: ProductF
           </Field>
           <Field label="Age to (years)" error={err("ageMax")}>
             <input inputMode="numeric" value={v.ageMax ?? ""} onChange={(e) => set("ageMax", e.target.value === "" ? null : Number(e.target.value.replace(/\D/g, "")))} className={fieldClass} />
+          </Field>
+          <Field label="Amazon ASIN (optional)" error={err("amazonAsin")} hint="The 10-character code in the listing's amazon.in/dp/… link. “Buy on Amazon” opens it.">
+            <input value={v.amazonAsin} onChange={(e) => set("amazonAsin", e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} className={`${fieldClass} font-mono tracking-wide`} maxLength={10} placeholder="B0CSP3FLHN" />
           </Field>
           <div className="sm:col-span-2">
             <Field label="Short description" error={err("shortDescription")} hint="One line shown on cards.">

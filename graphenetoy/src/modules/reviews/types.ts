@@ -1,9 +1,12 @@
 export type RatingSummary = {
-  /** Mean of published ratings, one decimal; 0 when there are none. */
+  /** Mean of the verified-purchase ratings, one decimal; 0 when there are none. */
   average: number;
+  /** Verified-purchase ratings: the ones the average and the breakdown are made from. */
   count: number;
-  /** Number of published reviews per star, 5 down to 1. */
+  /** Verified-purchase ratings per star, 5 down to 1. */
   histogram: Record<1 | 2 | 3 | 4 | 5, number>;
+  /** Published reviews from shoppers who haven't bought the toy: shown, but not in the rating. */
+  unverified: number;
 };
 
 export type ReviewDto = {

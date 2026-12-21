@@ -9,6 +9,9 @@ import { HeroSwapHeadline } from "./hero-swap-headline";
 import { HeroNewArrivals, HeroNewArrivalsSkeleton } from "./hero-new-arrivals";
 import { SurpriseButton } from "./surprise-button";
 
+/** The fan needs this many cards to look right. */
+const MIN_FAN = 5;
+
 /** `backdrop` replaces the dot grid (the landing page passes the Christmas scene, ADR-031). */
 export function Hero({ backdrop }: { backdrop?: ReactNode } = {}) {
   return (
@@ -54,17 +57,16 @@ export function Hero({ backdrop }: { backdrop?: ReactNode } = {}) {
 /** Newest toys from the catalogue (cached; refreshed when products change). */
 async function NewArrivalsFan() {
   const arrivals = await getNewArrivals(12);
-  // No published toys with photos yet (a new catalogue still in drafts): show the bundled
-  // sample photos so the hero keeps its shape. They link to the shop, not to a product.
-  const toys: NewArrival[] =
-    arrivals.length > 0
-      ? arrivals
-      : SAMPLE_TOYS.slice(0, 12).map((toy) => ({
-          slug: toy.id,
-          name: toy.name,
-          categoryName: toy.category,
-          image: { url: toy.image, alt: toy.name },
-          href: "/shop",
-        }));
+  // A new catalogue has few (or no) published toys with photos yet: top the fan up with the
+  // bundled sample photos so the hero keeps its shape. They link to the shop, not to a product.
+  const have = new Set(arrivals.map((toy) => toy.slug));
+  const fill: NewArrival[] = SAMPLE_TOYS.filter((toy) => !have.has(toy.id)).map((toy) => ({
+    slug: toy.id,
+    name: toy.name,
+    categoryName: toy.category,
+    image: { url: toy.image, alt: toy.name },
+    href: "/shop",
+  }));
+  const toys = arrivals.length >= MIN_FAN ? arrivals : [...arrivals, ...fill].slice(0, 12);
   return <HeroNewArrivals toys={toys} />;
 }

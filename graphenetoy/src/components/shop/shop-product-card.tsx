@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Blocks } from "lucide-react";
+import { Blocks, Star } from "lucide-react";
 
 import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,7 @@ import type { ProductCard } from "@/modules/catalog/types";
 import { AddToCartButton } from "./add-to-cart-button";
 import { BuyOnAmazon } from "./buy-on-amazon";
 import { CardFavouriteButton } from "./card-favourite-button";
-import { ageLabel } from "./shop-options";
+import { AgeSticker, cardShell, toneForAge } from "./age-style";
 
 // One product in the /shop grid (also /new-arrivals, checkout extras and "more like this"),
 // linking to /shop/[slug]. Same look as the landing page's Curated toys card (featured-toys.tsx):
@@ -30,14 +30,19 @@ export function ShopProductCard({
   const { pricePaise, mrpPaise, discountPercent } = product.price;
   const soldOut = product.availability.status === "out_of_stock";
   const lowStock = product.availability.status === "low_stock";
+  const tone = toneForAge(product.ageMin);
 
   return (
     <article
       style={{ animationDelay: `${Math.min(index * 35, 280)}ms` }}
-      className="group relative flex h-full animate-pop-in flex-col justify-between gap-4 rounded-xl border border-outline-variant bg-surface-container-lowest p-3 transition-transform sm:p-4 duration-200 ease-card hover:-translate-y-1"
+      className={cn(
+        "group relative flex h-full animate-pop-in flex-col justify-between gap-4 rounded-xl bg-surface-container-lowest p-4 sm:p-5",
+        cardShell(tone),
+      )}
     >
       <div className="flex flex-col gap-3">
-        <div className="relative h-36 w-full overflow-hidden rounded-md sm:h-48 bg-surface-container-low">
+        <div className="relative">
+        <div className={cn("relative h-52 w-full overflow-hidden rounded-md sm:h-56", tone.photo)}>
           {product.image ? (
             <Image
               src={product.image.url}
@@ -74,7 +79,7 @@ export function ShopProductCard({
           {(soldOut || lowStock) && (
             <span
               className={cn(
-                "absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 type-label-sm font-bold shadow-sm",
+                "absolute right-2.5 bottom-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 type-label-sm font-bold shadow-sm",
                 soldOut ? "bg-on-surface/85 text-surface" : "bg-amber-100 text-amber-950",
               )}
             >
@@ -88,17 +93,19 @@ export function ShopProductCard({
             </span>
           )}
         </div>
+        <AgeSticker min={product.ageMin} max={product.ageMax} tone={tone} />
+        </div>
 
-        <header className="flex flex-col gap-1">
+        <header className="flex flex-col gap-1.5 pt-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="type-mono-md text-tertiary">{ageLabel(product.ageMin, product.ageMax)}</span>
-            {product.rating ? (
-              <span className="type-label-sm text-on-surface-variant tabular-nums">
+            {product.brand ? <span className="truncate type-label-sm text-on-surface-variant">{product.brand.name}</span> : <span />}
+            {product.rating && (
+              <span className="inline-flex items-center gap-1 type-label-sm text-on-surface-variant tabular-nums">
+                <Star className={cn("size-3.5 fill-current", tone.star)} aria-hidden="true" />
                 <span className="sr-only">Rated </span>
-                {product.rating.average} ★ ({product.rating.count})
+                <strong className="font-extrabold text-on-surface">{product.rating.average}</strong>
+                <span>({product.rating.count})</span>
               </span>
-            ) : (
-              product.brand && <span className="truncate type-label-sm text-on-surface-variant">{product.brand.name}</span>
             )}
           </div>
           <h3 className="type-title-md text-on-surface">
@@ -117,9 +124,9 @@ export function ShopProductCard({
       </div>
 
       <div className="flex flex-col gap-2.5">
-        <footer className="flex flex-col items-stretch gap-2 border-t sm:flex-row sm:items-center sm:justify-between sm:gap-3 border-outline-variant/40 pt-3">
+        <footer className="flex flex-col items-stretch gap-2.5 border-t border-outline-variant/40 pt-4 min-[400px]:flex-row min-[400px]:items-center min-[400px]:justify-between min-[400px]:gap-3">
           <div className="flex min-w-0 flex-col">
-            <span className="type-title-lg text-on-surface tabular-nums">
+            <span className="type-title-lg font-extrabold text-on-surface tabular-nums">
               {product.priceVaries && <span className="mr-1 type-label-sm text-on-surface-variant">From</span>}
               {formatInr(pricePaise)}
             </span>
@@ -132,7 +139,7 @@ export function ShopProductCard({
           </div>
           <AddToCartButton product={product} openBag={openBagOnAdd} compact />
         </footer>
-        <BuyOnAmazon name={product.name} size="sm" />
+        <BuyOnAmazon name={product.name} asin={product.amazonAsin} size="sm" />
       </div>
     </article>
   );
@@ -140,7 +147,7 @@ export function ShopProductCard({
 
 export function ShopProductCardSkeleton() {
   return (
-    <div aria-hidden="true" className="flex flex-col gap-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-4">
+    <div aria-hidden="true" className="flex flex-col gap-3 rounded-xl border-2 border-outline-variant bg-surface-container-lowest p-4">
       <div className="h-48 animate-pulse rounded-md bg-surface-container" />
       <div className="flex flex-col gap-2">
         <div className="h-3 w-16 animate-pulse rounded-full bg-surface-container" />

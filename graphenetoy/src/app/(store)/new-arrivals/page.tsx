@@ -64,7 +64,7 @@ async function NewArrivalsGrid() {
     return <p className="type-body-md text-on-surface-variant">No new toys yet. Check back soon.</p>;
   }
   return (
-    <ul className="grid grid-cols-2 gap-gutter-sm sm:gap-gutter-md lg:grid-cols-3 xl:grid-cols-4">
+    <ul className="grid grid-cols-1 gap-x-gutter-lg gap-y-gutter-xl min-[540px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {items.map((product, i) => (
         <li key={product.id}>
           <ShopProductCard product={product} index={i} />
@@ -76,7 +76,7 @@ async function NewArrivalsGrid() {
 
 function GridSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading new arrivals" className="grid grid-cols-2 gap-gutter-md lg:grid-cols-3 xl:grid-cols-4">
+    <div aria-busy="true" aria-label="Loading new arrivals" className="grid grid-cols-1 gap-x-gutter-lg gap-y-gutter-xl min-[540px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {Array.from({ length: 8 }, (_, i) => (
         <ShopProductCardSkeleton key={i} />
       ))}

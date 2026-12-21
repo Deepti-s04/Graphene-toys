@@ -148,7 +148,13 @@ async function AccountContent() {
         <div className="flex flex-col gap-6 lg:col-span-9">
           {/* Profile */}
           <section id="my-account" className={cardClass}>
-            <ProfileForm name={user.name} email={email} phone={phone} address={address} />
+            <ProfileForm
+              name={user.name}
+              email={email}
+              phone={phone}
+              phoneVerified={Boolean(user.phoneNumberVerified)}
+              address={address}
+            />
 
             <Suspense fallback={<div className="mt-8 h-40 animate-pulse rounded-lg bg-light-surface-container" />}>
               <KidsSection userId={user.id} />
@@ -216,6 +222,12 @@ async function AccountContent() {
                           {formatInr(order.totalPaise)}
                         </span>
                       </div>
+                      <Link
+                        href={`/account/orders/${encodeURIComponent(order.orderNumber)}`}
+                        className="mt-3 inline-flex items-center gap-1.5 font-body text-label-lg text-light-primary hover:underline"
+                      >
+                        <Truck className="size-4" aria-hidden="true" /> Track order
+                      </Link>
                       <ul className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
                         {order.items.map((item) => (
                           <li key={item.id} className="rounded-lg bg-light-surface-container-lowest px-4 py-3 shadow-sm">

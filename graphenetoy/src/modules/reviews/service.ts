@@ -39,12 +39,20 @@ function toDto(row: ReviewRow, viewerId: string | null): ReviewDto {
   };
 }
 
+/**
+ * The star rating is made from verified purchases only (what Amazon and Flipkart weight most),
+ * so it can't be pushed up or down by accounts that never bought the toy. Everyone's reviews
+ * are still listed, with the "Verified purchase" label where it applies.
+ */
 export async function getRatingSummary(productId: string): Promise<RatingSummary> {
-  const groups = await prisma.review.groupBy({
-    by: ["rating"],
-    where: { productId, status: "PUBLISHED" },
-    _count: { _all: true },
-  });
+  const [groups, unverified] = await Promise.all([
+    prisma.review.groupBy({
+      by: ["rating"],
+      where: { productId, status: "PUBLISHED", verifiedPurchase: true },
+      _count: { _all: true },
+    }),
+    prisma.review.count({ where: { productId, status: "PUBLISHED", verifiedPurchase: false } }),
+  ]);
   const histogram: RatingSummary["histogram"] = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   let count = 0;
   let total = 0;
@@ -54,7 +62,7 @@ export async function getRatingSummary(productId: string): Promise<RatingSummary
     count += group._count._all;
     total += group.rating * group._count._all;
   }
-  return { average: count ? Math.round((total / count) * 10) / 10 : 0, count, histogram };
+  return { average: count ? Math.round((total / count) * 10) / 10 : 0, count, histogram, unverified };
 }
 
 export async function listReviews(productId: string, query: ReviewListQuery, viewerId: string | null): Promise<ReviewPage> {

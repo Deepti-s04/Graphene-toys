@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { PhoneVerify } from "@/components/account/phone-verify";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
@@ -13,16 +14,18 @@ const fieldClass =
 const labelClass = "font-body text-label-sm text-light-on-surface-variant";
 
 // Name is saved through Better Auth's own update-user endpoint, which checks the session.
-// Email and phone are sign-in identifiers, so they're shown read-only here.
+// Email is a sign-in identifier, shown read-only. The phone number is attached through an OTP (PhoneVerify).
 export function ProfileForm({
   name,
   email,
   phone,
+  phoneVerified,
   address,
 }: {
   name: string;
   email: string | null;
   phone: string | null;
+  phoneVerified: boolean;
   address: string | null;
 }) {
   const router = useRouter();
@@ -84,10 +87,7 @@ export function ProfileForm({
           <span className={labelClass}>Email address</span>
           <input value={email ?? "Not added"} readOnly className={fieldClass} />
         </label>
-        <label className="flex flex-col gap-1.5">
-          <span className={labelClass}>Phone number</span>
-          <input value={phone ?? "Not added"} readOnly className={fieldClass} />
-        </label>
+        <PhoneVerify phone={phone} verified={phoneVerified} />
         <label className="flex flex-col gap-1.5">
           <span className={labelClass}>Default delivery address</span>
           <input value={address ?? "Added at checkout"} readOnly className={fieldClass} />

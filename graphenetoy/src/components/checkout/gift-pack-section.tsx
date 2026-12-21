@@ -5,7 +5,7 @@ import { Check, Gift, Minus, Plus } from "lucide-react";
 import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import {
-  DEFAULT_GIFT_PACK,
+  defaultGiftPack,
   GIFT_GROUPS,
   GIFT_ITEM_MAX_QTY,
   GIFT_MESSAGE_MAX,
@@ -16,7 +16,6 @@ import {
   toGiftPackInput,
   type GiftGroup,
   type GiftOption,
-  type GiftOptionId,
   type GiftPackDraft,
 } from "@/modules/checkout/gift-pack";
 
@@ -25,21 +24,25 @@ import {
 // server prices the ids and quantities again.
 
 export function GiftPackSection({
+  options,
   value,
   onChange,
 }: {
+  /** What the shop sells right now (prices and stock come from the server). */
+  options: readonly GiftOption[];
   value: GiftPackDraft | null;
   onChange: (next: GiftPackDraft | null) => void;
 }) {
   const on = value !== null;
   const items = value ? toGiftPackInput(value).items : [];
-  const lines = giftPackLines(items);
+  const lines = giftPackLines(items, options);
   const total = lines.reduce((sum, line) => sum + line.linePaise, 0);
-  const boxes = giftBoxCount(items);
+  const boxes = giftBoxCount(items, options);
 
-  function setQty(id: GiftOptionId, quantity: number) {
+  function setQty(id: string, quantity: number) {
     if (!value) return;
-    const clamped = Math.max(0, Math.min(GIFT_ITEM_MAX_QTY, Math.floor(quantity) || 0));
+    const limit = Math.min(GIFT_ITEM_MAX_QTY, options.find((o) => o.id === id)?.available ?? GIFT_ITEM_MAX_QTY);
+    const clamped = Math.max(0, Math.min(limit, Math.floor(quantity) || 0));
     onChange({ ...value, quantities: { ...value.quantities, [id]: clamped } });
   }
 
@@ -72,7 +75,7 @@ export function GiftPackSection({
             type="checkbox"
             role="switch"
             checked={on}
-            onChange={(e) => onChange(e.target.checked ? DEFAULT_GIFT_PACK : null)}
+            onChange={(e) => onChange(e.target.checked ? defaultGiftPack(options) : null)}
             className="peer sr-only"
           />
           <span
@@ -84,7 +87,13 @@ export function GiftPackSection({
         {value && (
           <div className="flex animate-pop-in flex-col gap-gutter-lg border-t border-outline-variant pt-gutter-md">
             {GIFT_GROUPS.map((group) => (
-              <OptionGroup key={group.key} group={group} quantities={value.quantities} onQty={setQty} />
+              <OptionGroup
+                key={group.key}
+                group={group}
+                options={options.filter((o) => o.groupKey === group.key)}
+                quantities={value.quantities}
+                onQty={setQty}
+              />
             ))}
 
             {boxes === 0 && (
@@ -168,14 +177,17 @@ export function GiftPackSection({
 
 function OptionGroup({
   group,
+  options,
   quantities,
   onQty,
 }: {
   group: GiftGroup;
+  options: readonly GiftOption[];
   quantities: GiftPackDraft["quantities"];
-  onQty: (id: GiftOptionId, quantity: number) => void;
+  onQty: (id: string, quantity: number) => void;
 }) {
-  const count = group.options.reduce((sum, o) => sum + (quantities[o.id as GiftOptionId] ?? 0), 0);
+  const count = options.reduce((sum, o) => sum + (quantities[o.id] ?? 0), 0);
+  if (options.length === 0) return null;
   return (
     <fieldset className="flex flex-col gap-gutter-sm">
       <legend className="mb-gutter-sm flex flex-col">
@@ -190,12 +202,12 @@ function OptionGroup({
         <span className="type-label-sm text-on-surface-variant">{group.hint}</span>
       </legend>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {group.options.map((option) => (
+        {options.map((option) => (
           <OptionCard
             key={option.id}
             option={option}
-            quantity={quantities[option.id as GiftOptionId] ?? 0}
-            onQty={(q) => onQty(option.id as GiftOptionId, q)}
+            quantity={quantities[option.id] ?? 0}
+            onQty={(q) => onQty(option.id, q)}
           />
         ))}
       </div>
@@ -205,6 +217,8 @@ function OptionGroup({
 
 function OptionCard({ option, quantity, onQty }: { option: GiftOption; quantity: number; onQty: (q: number) => void }) {
   const chosen = quantity > 0;
+  const soldOut = option.available === 0;
+  const max = Math.min(GIFT_ITEM_MAX_QTY, option.available ?? GIFT_ITEM_MAX_QTY);
   const stepClass =
     "flex size-7 items-center justify-center rounded-full text-on-surface motion-state-change hover:bg-surface-container active:scale-90 disabled:opacity-35 disabled:hover:bg-transparent";
 
@@ -225,6 +239,9 @@ function OptionCard({ option, quantity, onQty }: { option: GiftOption; quantity:
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="type-label-lg text-on-surface">{option.label}</span>
           <span className="type-label-sm text-on-surface-variant">{option.detail}</span>
+          {option.available !== null && option.available > 0 && option.available <= 5 && (
+            <span className="type-label-sm text-secondary">Only {option.available} left</span>
+          )}
         </span>
       </div>
       <div className="flex items-center justify-between gap-2">
@@ -240,7 +257,7 @@ function OptionCard({ option, quantity, onQty }: { option: GiftOption; quantity:
               type="number"
               inputMode="numeric"
               min={0}
-              max={GIFT_ITEM_MAX_QTY}
+              max={max}
               value={quantity}
               aria-label={`${option.label} quantity`}
               onChange={(e) => onQty(Number(e.target.value))}
@@ -249,7 +266,7 @@ function OptionCard({ option, quantity, onQty }: { option: GiftOption; quantity:
             <button
               type="button"
               aria-label={`More ${option.label}`}
-              disabled={quantity >= GIFT_ITEM_MAX_QTY}
+              disabled={quantity >= max}
               onClick={() => onQty(quantity + 1)}
               className={stepClass}
             >
@@ -260,11 +277,12 @@ function OptionCard({ option, quantity, onQty }: { option: GiftOption; quantity:
           <button
             type="button"
             onClick={() => onQty(1)}
-            aria-label={`Add ${option.label}`}
-            className="inline-flex items-center gap-1 rounded-full border border-outline px-3 py-1 type-label-lg text-on-surface motion-state-change hover:border-primary hover:text-primary active:scale-95"
+            disabled={soldOut}
+            aria-label={soldOut ? `${option.label} is sold out` : `Add ${option.label}`}
+            className="inline-flex disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-outline disabled:hover:text-on-surface items-center gap-1 rounded-full border border-outline px-3 py-1 type-label-lg text-on-surface motion-state-change hover:border-primary hover:text-primary active:scale-95"
           >
-            <Plus className="size-3.5" aria-hidden="true" />
-            Add
+            {!soldOut && <Plus className="size-3.5" aria-hidden="true" />}
+            {soldOut ? "Sold out" : "Add"}
           </button>
         )}
       </div>

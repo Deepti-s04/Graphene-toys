@@ -7,9 +7,11 @@ import { AppError } from "@/server/api/errors";
  * Distributed rate limits on Upstash Redis (RFC §11.2). Counters are shared across
  * every Vercel instance, which an in-memory limiter can't do.
  *
- * Fails open: if Redis is not configured, slow (> 1s) or down, the request is allowed
- * and the problem logged. Public catalogue reads should never break because of the
- * limiter. Policies that must fail closed (e.g. checkout) should get their own wrapper.
+ * Fails open by default: if Redis is not configured, slow (> 1s) or down, the request is
+ * allowed and the problem logged. Public catalogue reads should never break because of the
+ * limiter. Policies that guard money or guessing (placing orders, confirming payments, coupon
+ * code attempts) pass `{ failClosed: true }`: in production, with no working limiter they refuse
+ * instead of letting everything through. Development without Redis still works.
  */
 
 type Policy = { requests: number; window: `${number} ${"s" | "m" | "h"}` };
@@ -28,8 +30,10 @@ export const RATE_LIMITS = {
   "checkout.place": { requests: 10, window: "10 m" },
   /** Payment confirmation calls, per user. */
   "checkout.verify": { requests: 30, window: "10 m" },
-  /** Coupon code checks and offer lookups, per user: stops code guessing. */
+  /** Typed coupon code attempts (and re-checks of the applied code), per user: stops code guessing. */
   "coupons.check": { requests: 20, window: "10 m" },
+  /** Listing the offers for a bag, per user. Nothing to guess here, so it is looser. */
+  "coupons.offers": { requests: 60, window: "10 m" },
   /** Writing, editing or deleting reviews, per user. */
   "reviews.write": { requests: 10, window: "10 m" },
   /** Saving addresses, per user. */
@@ -86,15 +90,38 @@ export async function enforceRateLimit(
   name: RateLimitName,
   identifier: string,
   message = "Too many requests. Please wait a moment and try again.",
+  options: { failClosed?: boolean } = {},
 ): Promise<void> {
+  const closed = Boolean(options.failClosed) && process.env.NODE_ENV === "production";
+  const unavailable = () => new AppError("SERVICE_UNAVAILABLE", "This is temporarily unavailable. Please try again in a moment.");
+
   const limiter = getLimiter(name);
-  if (!limiter) return;
+  if (!limiter) {
+    if (closed) {
+      console.error(`[rate-limit] ${name}: no limiter configured; refusing the request`);
+      throw unavailable();
+    }
+    return;
+  }
 
   let result;
   try {
     result = await limiter.limit(identifier);
   } catch (error) {
+    if (closed) {
+      console.error(`[rate-limit] ${name} check failed; refusing the request`, error);
+      throw unavailable();
+    }
     console.error(`[rate-limit] ${name} check failed; allowing request`, error);
+    return;
+  }
+  // Upstash answers "allowed" (reason "timeout") when Redis didn't reply within the limiter's
+  // timeout. For a closed policy that is a failure too, not a pass.
+  if (result.reason === "timeout") {
+    if (closed) {
+      console.error(`[rate-limit] ${name} timed out; refusing the request`);
+      throw unavailable();
+    }
     return;
   }
   if (result.success) return;

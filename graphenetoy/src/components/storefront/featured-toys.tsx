@@ -2,13 +2,15 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Gift, Heart, LoaderCircle, SearchX, ShoppingCart, X } from "lucide-react";
+import { ArrowRight, Gift, Heart, LoaderCircle, SearchX, ShoppingCart, Star, X } from "lucide-react";
 import { useTransition } from "react";
 
 import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { BuyOnAmazon } from "@/components/shop/buy-on-amazon";
 import { AGE_LABELS, type SampleToy } from "@/modules/catalog/sample-toys";
+
+import { AGE_TONES } from "@/components/shop/age-style";
 
 import { BrowseForKid } from "./browse-for-kid";
 import { useStorefront, type AgeFilter } from "./storefront-provider";
@@ -23,7 +25,24 @@ const AGE_CHIPS: { age: AgeFilter; label: string; idle: string }[] = [
 ];
 
 const chipBase =
-  "inline-flex items-center gap-2 rounded-full px-4 py-2 font-body text-label-lg transition-colors duration-[120ms] ease-out";
+  "inline-flex items-center gap-1.5 rounded-full px-4 py-2 font-body text-label-lg transition-[color,background-color,transform,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:-rotate-1 active:translate-y-0 active:scale-95";
+
+/** "0–2 yrs", "13+ yrs": the numbers in bold, the words regular. */
+function BoldNumbers({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(\d[\d–+]*)/).map((part, i) =>
+        i % 2 === 1 ? (
+          <strong key={i} className="font-extrabold tabular-nums">
+            {part}
+          </strong>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
 
 export function FeaturedToys() {
   const {
@@ -42,27 +61,42 @@ export function FeaturedToys() {
   const agePicked = age !== "all";
 
   return (
-    <section id="featured-toys" className="mx-auto max-w-7xl scroll-mt-24 px-gutter-md py-section-lg lg:px-page-margin">
+    <section id="featured-toys" className="relative mx-auto max-w-7xl scroll-mt-24 px-gutter-md py-section-lg lg:px-page-margin">
+      <Confetti />
       {/* Title on the left, "Shop for a kid" on the right; age chips in a row underneath. */}
-      <div className="mb-gutter-xl flex flex-col gap-5">
+      <div className="relative mb-gutter-xl flex flex-col gap-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-3.5">
             {/* Gift badge, as in the owner's mock-up. */}
             <span
               aria-hidden="true"
-              className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-400 text-amber-950 shadow-sm"
+              className="inline-flex h-14 w-14 shrink-0 -rotate-6 items-center justify-center rounded-2xl bg-amber-400 text-amber-950 shadow-[3px_3px_0_0_var(--color-amber-600)] transition-transform duration-200 hover:rotate-3"
             >
-              <Gift className="size-6" strokeWidth={1.75} />
+              <Gift className="size-7" strokeWidth={2} />
             </span>
             <div className="flex flex-col gap-1">
-              <h2
-                data-xmas-cap="heading"
-                className="font-headline text-headline-lg-mobile text-balance text-light-on-surface lg:text-headline-lg"
-              >
-                Curated toys
-              </h2>
-              <p className="font-body text-body-md text-light-on-surface-variant" aria-live="polite">
-                Showing {filteredToys.length} of {toys.length} toys
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h2
+                  data-xmas-cap="heading"
+                  className="relative font-headline text-headline-lg-mobile font-extrabold text-balance text-light-on-surface lg:text-headline-lg"
+                >
+                  Curated toys
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 200 12"
+                    preserveAspectRatio="none"
+                    className="absolute -bottom-2 left-0 h-2.5 w-full text-amber-400"
+                  >
+                    <path d="M2 7 Q 14 0 26 7 T 50 7 T 74 7 T 98 7 T 122 7 T 146 7 T 170 7 T 198 7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+                  </svg>
+                </h2>
+                <span className="-rotate-3 rounded-md border-2 border-dashed border-rose-300 bg-rose-50 px-2 py-0.5 font-body text-label-sm font-bold tracking-wide text-rose-900 uppercase">
+                  Hand-picked
+                </span>
+              </div>
+              <p className="mt-1 font-body text-body-md text-light-on-surface-variant" aria-live="polite">
+                Showing <strong className="font-extrabold tabular-nums text-light-on-surface">{filteredToys.length}</strong> of{" "}
+                <strong className="font-extrabold tabular-nums text-light-on-surface">{toys.length}</strong> toys
               </p>
             </div>
           </div>
@@ -81,13 +115,13 @@ export function FeaturedToys() {
                 className={cn(
                   chipBase,
                   selected
-                    ? "bg-light-primary text-light-on-primary"
+                    ? "bg-light-primary text-light-on-primary shadow-[3px_3px_0_0_var(--color-amber-400)]"
                     : agePicked
                       ? "border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface"
                       : cn("border", chip.idle),
                 )}
               >
-                {chip.label}
+                <BoldNumbers text={chip.label} />
               </button>
             );
           })}
@@ -169,19 +203,25 @@ export function ProductCard({ toy, delayMs }: { toy: SampleToy; delayMs: number 
   // Sample toy ids match catalogue slugs: open the real product page.
   const href = `/shop/${toy.id}`;
   const [adding, startAdding] = useTransition();
+  const tone = AGE_TONES[toy.ageGroup];
 
   return (
     <article
       style={{ animationDelay: `${delayMs}ms` }}
       className={cn(
-        "group flex h-full animate-pop-in flex-col justify-between gap-4 rounded-xl bg-light-surface-container-lowest p-4 transition-transform duration-200 ease-card hover:-translate-y-1",
+        "group relative flex h-full animate-pop-in flex-col justify-between gap-4 rounded-xl bg-light-surface-container-lowest p-4 transition-[transform,box-shadow] duration-200 ease-card hover:-translate-x-0.5 hover:-translate-y-1",
         surprise
           ? "border-2 border-light-secondary ring-2 ring-light-secondary/20"
-          : "border border-light-outline-variant",
+          : cn(
+              "border-2 [box-shadow:4px_4px_0_0_var(--sticker)] hover:[box-shadow:7px_7px_0_0_var(--sticker)]",
+              tone.border,
+              tone.sticker,
+            ),
       )}
     >
       <div className="flex flex-col gap-3">
-        <div className="relative h-48 w-full overflow-hidden rounded-md bg-light-surface-container-low">
+        <div className="relative">
+        <div className={cn("relative h-48 w-full overflow-hidden rounded-md", tone.photo)}>
           {/* Same destination as the name link below, so keep it out of the tab order. */}
           <Link href={href} tabIndex={-1} aria-hidden="true" className="absolute inset-0">
             <Image
@@ -211,11 +251,23 @@ export function ProductCard({ toy, delayMs }: { toy: SampleToy; delayMs: number 
             <Heart className="size-[18px]" fill={saved ? "currentColor" : "none"} aria-hidden="true" />
           </button>
         </div>
-        <header className="flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-mono-md text-light-tertiary">Ages {AGE_LABELS[toy.ageGroup]}</span>
-            <span className="font-body text-label-sm text-light-on-surface-variant tabular-nums">
-              {toy.rating} ★ ({toy.reviews})
+        {/* Age sticker: straddles the photo's bottom edge, a little crooked, like a sticker on the box. */}
+        <span
+          className={cn(
+            "absolute -bottom-3.5 left-3 inline-flex -rotate-3 items-baseline gap-1 rounded-full border-2 bg-light-surface-container-lowest px-3 py-0.5 font-headline text-light-on-surface shadow-sm transition-transform duration-200 group-hover:rotate-0",
+            tone.border,
+          )}
+        >
+          <span className="font-body text-[10px] font-bold tracking-wider uppercase">Ages</span>
+          <strong className="text-lg leading-none font-extrabold tabular-nums">{AGE_LABELS[toy.ageGroup]}</strong>
+        </span>
+        </div>
+        <header className="flex flex-col gap-1 pt-2">
+          <div className="flex items-center justify-end gap-2">
+            <span className="inline-flex items-center gap-1 font-body text-label-sm text-light-on-surface-variant tabular-nums">
+              <Star className={cn("size-3.5 fill-current", tone.star)} aria-hidden="true" />
+              <strong className="font-extrabold text-light-on-surface">{toy.rating}</strong>
+              <span>({toy.reviews})</span>
             </span>
           </div>
           <h3 className="font-headline text-title-md text-light-on-surface">
@@ -231,7 +283,7 @@ export function ProductCard({ toy, delayMs }: { toy: SampleToy; delayMs: number 
       </div>
       <div className="flex flex-col gap-2.5">
         <footer className="flex items-center justify-between gap-3 border-t border-light-outline-variant/40 pt-3">
-          <span className="font-headline text-title-lg text-light-on-surface tabular-nums">{formatInr(toy.pricePaise)}</span>
+          <span className="font-headline text-title-lg font-extrabold text-light-on-surface tabular-nums">{formatInr(toy.pricePaise)}</span>
           <button
             type="button"
             onClick={() => startAdding(async () => {
@@ -253,5 +305,19 @@ export function ProductCard({ toy, delayMs }: { toy: SampleToy; delayMs: number 
         <BuyOnAmazon name={toy.name} size="sm" />
       </div>
     </article>
+  );
+}
+
+/** Scattered shapes behind the section for a bit of fun. Decorative, never in the way. */
+function Confetti() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-visible">
+      <svg viewBox="0 0 24 24" className="absolute top-10 right-[8%] hidden size-8 rotate-12 text-amber-300 md:block" fill="currentColor"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 20.9l1.6-7L2 9.2l7.1-.6z" /></svg>
+      <svg viewBox="0 0 24 24" className="absolute top-40 right-[3%] hidden size-5 text-rose-300 lg:block" fill="currentColor"><circle cx="12" cy="12" r="10" /></svg>
+      <svg viewBox="0 0 40 12" className="absolute top-24 right-[22%] hidden h-3 w-10 text-sky-300 lg:block" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M2 8 Q 8 0 14 8 T 26 8 T 38 8" /></svg>
+      <svg viewBox="0 0 24 24" className="absolute top-6 left-[46%] hidden size-5 -rotate-12 text-emerald-300 lg:block" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round"><path d="M12 3v18M3 12h18" /></svg>
+      <svg viewBox="0 0 24 24" className="absolute bottom-24 left-[1%] hidden size-6 rotate-6 text-violet-300 xl:block" fill="currentColor"><path d="M12 3l10 18H2z" /></svg>
+      <svg viewBox="0 0 24 24" className="absolute bottom-10 right-[6%] hidden size-7 -rotate-6 text-amber-300 lg:block" fill="currentColor"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 20.9l1.6-7L2 9.2l7.1-.6z" /></svg>
+    </div>
   );
 }

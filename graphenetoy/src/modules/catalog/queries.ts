@@ -18,6 +18,7 @@ export type ProductCardRow = {
   slug: string;
   name: string;
   shortDescription: string | null;
+  amazonAsin: string | null;
   ageMin: number | null;
   ageMax: number | null;
   categorySlug: string;
@@ -209,7 +210,7 @@ export async function queryProductCards(
   const [rows, count] = await Promise.all([
     prisma.$queryRaw<ProductCardRow[]>`
       SELECT
-        p."id", p."slug", p."name", p."shortDescription", p."ageMin", p."ageMax",
+        p."id", p."slug", p."name", p."shortDescription", p."amazonAsin", p."ageMin", p."ageMax",
         c."slug" AS "categorySlug", c."name" AS "categoryName",
         b."slug" AS "brandSlug", b."name" AS "brandName",
         v."minPrice", v."maxPrice", v."mrpPaise", v."currency", v."variantId", v."variantCount", v."available",
@@ -306,7 +307,7 @@ export async function queryBestsellerStats(days: number): Promise<BestsellerStat
     LEFT JOIN (
       SELECT "productId", COUNT(*) AS "count", AVG("rating") AS "average"
       FROM "Review"
-      WHERE "status" = 'PUBLISHED'
+      WHERE "status" = 'PUBLISHED' AND "verifiedPurchase" = true
       GROUP BY "productId"
     ) r ON r."productId" = p."id"
     WHERE p."status" = 'PUBLISHED'`;

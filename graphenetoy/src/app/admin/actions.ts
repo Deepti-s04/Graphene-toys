@@ -6,6 +6,11 @@ import { z } from "zod";
 import { adminAction } from "@/modules/admin/guard";
 import { couponInputSchema } from "@/modules/admin/coupon-schema";
 import { deleteCoupon, saveCoupon, setCouponActive } from "@/modules/admin/coupons";
+import { addAdmin, removeAdmin } from "@/modules/admin/admins";
+import { giftOptionInputSchema, saveGiftOption } from "@/modules/admin/gift-options";
+import { requestPickupForWaiting, type PickupResult } from "@/modules/shipping/pickup";
+import { createShipmentForOrder, type ShipmentResult } from "@/modules/shipping/service";
+import { syncOpenShipments, syncOrderShipments, type SyncResult } from "@/modules/shipping/tracking";
 import { applyBulk, importProductsCsv, type BulkOp, type BulkResult, type ImportReport } from "@/modules/admin/bulk";
 import { adjustStock } from "@/modules/admin/inventory";
 import { changeOrderStatus } from "@/modules/admin/orders";
@@ -107,7 +112,8 @@ const rupeesToPaise = z
   .string()
   .trim()
   .regex(/^\d{1,7}(\.\d{1,2})?$/, "Enter an amount like 499 or 499.50.")
-  .transform((v) => Math.round(Number(v) * 100));
+  .transform((v) => Math.round(Number(v) * 100))
+  .refine((paise) => paise > 0, "A price must be above ₹0.");
 
 const bulkSchema = z.object({
   scope: z.union([z.object({ ids: z.array(id).min(1).max(100) }), z.object({ filters: filtersSchema })]),
@@ -164,5 +170,71 @@ export async function deleteCouponAction(input: unknown): Promise<ActionResult<n
     await deleteCoupon(parseOrThrow(z.object({ couponId: id }), input).couponId, adminId);
     revalidatePath("/admin/coupons");
     return null;
+  });
+}
+
+export async function addAdminAction(input: unknown): Promise<ActionResult<{ name: string }>> {
+  return adminAction("admin.add", async (adminId) => {
+    const data = parseOrThrow(z.object({ email: z.string().trim().toLowerCase().email("Enter their email address.").max(254) }), input);
+    const result = await addAdmin(data.email, adminId);
+    revalidatePath("/admin/admins");
+    return { name: result.name };
+  });
+}
+
+export async function removeAdminAction(input: unknown): Promise<ActionResult<null>> {
+  return adminAction("admin.remove", async (adminId) => {
+    await removeAdmin(parseOrThrow(z.object({ userId: id }), input).userId, adminId);
+    revalidatePath("/admin/admins");
+    return null;
+  });
+}
+
+/** Books the order with Delhivery, or (dry run, the default) shows the request without sending it. */
+export async function createShipmentAction(input: unknown): Promise<ActionResult<ShipmentResult>> {
+  return adminAction("shipment.create", async (adminId) => {
+    const data = parseOrThrow(z.object({ orderId: id }), input);
+    const result = await createShipmentForOrder(data.orderId, adminId);
+    revalidatePath(`/admin/orders/${data.orderId}`);
+    return result;
+  });
+}
+
+/** Reads Delhivery's tracking for one order's parcels right now. */
+export async function refreshTrackingAction(input: unknown): Promise<ActionResult<SyncResult>> {
+  return adminAction("shipment.refresh", async () => {
+    const data = parseOrThrow(z.object({ orderId: id }), input);
+    const result = await syncOrderShipments(data.orderId);
+    revalidatePath(`/admin/orders/${data.orderId}`);
+    revalidatePath("/admin/shipments");
+    return result;
+  });
+}
+
+/** Reads Delhivery's tracking for every open parcel right now (the scheduled job does this every 15 minutes). */
+export async function refreshAllTrackingAction(): Promise<ActionResult<SyncResult>> {
+  return adminAction("shipment.refresh_all", async () => {
+    const result = await syncOpenShipments({ minAgeMinutes: 0 });
+    revalidatePath("/admin/shipments");
+    revalidatePath("/admin/orders");
+    return result;
+  });
+}
+
+/** One pickup request for every booked parcel still waiting at the warehouse (dry run by default). */
+export async function requestPickupAction(input: unknown): Promise<ActionResult<PickupResult>> {
+  return adminAction("pickup.request", async (adminId) => {
+    const data = parseOrThrow(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) }), input);
+    const result = await requestPickupForWaiting(adminId, data);
+    revalidatePath("/admin/shipments");
+    return result;
+  });
+}
+
+export async function saveGiftOptionAction(input: unknown): Promise<ActionResult<{ id: string }>> {
+  return adminAction("gift_option.save", async (adminId) => {
+    const result = await saveGiftOption(parseOrThrow(giftOptionInputSchema, input), adminId);
+    revalidatePath("/admin/gift-packs");
+    return result;
   });
 }

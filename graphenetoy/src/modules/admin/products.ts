@@ -1,12 +1,14 @@
 import "server-only";
 
 import type { Prisma, ProductStatus } from "@/generated/prisma/client";
+import { trustedCloudinaryPublicId } from "@/lib/cloudinary-id";
 import { prisma } from "@/lib/prisma";
 import { revalidateCatalog } from "@/modules/catalog/cache";
 import { AppError, notFound } from "@/server/api/errors";
 import { destroyCloudinaryImages } from "@/server/providers/cloudinary";
 
 import { PAGE_SIZE } from "./guard";
+import { notReadyReasons } from "./publish-readiness";
 import type { ProductInput } from "./product-schema";
 
 export type ProductStockFilter = "in" | "low" | "out";
@@ -121,6 +123,7 @@ export async function getProductForEdit(id: string) {
     name: product.name,
     slug: product.slug,
     shortDescription: product.shortDescription ?? "",
+    amazonAsin: product.amazonAsin ?? "",
     description: product.description,
     categoryId: product.categoryId,
     brandId: product.brandId ?? "",
@@ -171,6 +174,7 @@ export async function saveProduct(input: ProductInput, adminId: string): Promise
         name: input.name,
         slug,
         shortDescription: input.shortDescription || null,
+        amazonAsin: input.amazonAsin || null,
         description: input.description,
         categoryId: input.categoryId,
         brandId: input.brandId || null,
@@ -215,7 +219,7 @@ export async function saveProduct(input: ProductInput, adminId: string): Promise
       const keep = new Set<string>();
       for (const [i, image] of input.images.entries()) {
         // A Cloudinary id only counts if the URL really is that account's photo.
-        const publicId = image.publicId && image.url.startsWith("https://res.cloudinary.com/") ? image.publicId : null;
+        const publicId = trustedCloudinaryPublicId(image.url, image.publicId);
         const fields = {
           imageUrl: image.url,
           altText: image.alt || null,
@@ -232,6 +236,11 @@ export async function saveProduct(input: ProductInput, adminId: string): Promise
           }
         }
         keep.add((await tx.productImage.create({ data: { ...fields, productId: product.id } })).id);
+      }
+      // Saving a toy as Published has to pass the same checks as the Publish button and bulk publishing.
+      if (input.status === "PUBLISHED") {
+        const problem = (await notReadyReasons(tx, [product.id])).get(product.id);
+        if (problem) throw new AppError("CONFLICT", `${problem.name} can't be published yet: ${problem.reason}. Save it as a draft, or fix that first.`);
       }
       const removed = await tx.productImage.findMany({
         where: { productId: product.id, id: { notIn: [...keep] } },
@@ -272,8 +281,12 @@ export async function setProductStatus(id: string, status: ProductStatus, adminI
   const product = await prisma.$transaction(async (tx) => {
     const found = await tx.product.findUnique({ where: { id }, select: { id: true, slug: true, status: true, publishedAt: true, variants: { select: { isActive: true } } } });
     if (!found) throw notFound("Product");
-    if (status === "PUBLISHED" && !found.variants.some((v) => v.isActive)) {
-      throw new AppError("CONFLICT", "Add an active variant before publishing.");
+    if (status === "PUBLISHED") {
+      // The same checks as bulk publishing: an option, a real price, a photo and a category.
+      const problem = (await notReadyReasons(tx, [id])).get(id);
+      if (problem) {
+        throw new AppError("CONFLICT", `${problem.name} can't be published yet: ${problem.reason}.`);
+      }
     }
     await tx.product.update({ where: { id }, data: { status, publishedAt: status === "PUBLISHED" ? (found.publishedAt ?? new Date()) : found.publishedAt } });
     await tx.auditLog.create({ data: { actorId: adminId, action: `product.${status.toLowerCase()}`, targetType: "Product", targetId: id, metadata: { from: found.status, to: status } } });

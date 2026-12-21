@@ -126,6 +126,20 @@ export async function releaseCoupon(tx: Prisma.TransactionClient, orderId: strin
 }
 
 /**
+ * A paid order is being confirmed after its stock hold had expired, and its coupon use was given
+ * back when the hold expired. Take the use again so the coupon counts the order it discounted.
+ * A paid order is honoured even if the coupon's limits have filled in the meantime: the shopper
+ * already paid the discounted price. Safe to call twice.
+ */
+export async function reinstateCoupon(tx: Prisma.TransactionClient, orderId: string): Promise<void> {
+  const redemption = await tx.couponRedemption.findUnique({ where: { orderId } });
+  if (!redemption || redemption.status !== "RELEASED") return;
+  await tx.$queryRaw`SELECT "id" FROM "Coupon" WHERE "id" = ${redemption.couponId} FOR UPDATE`;
+  await tx.couponRedemption.update({ where: { id: redemption.id }, data: { status: "APPLIED", releasedAt: null } });
+  await tx.coupon.update({ where: { id: redemption.couponId }, data: { usedCount: { increment: 1 } } });
+}
+
+/**
  * The welcome coupon behind the account page's gift pack: the best live, listed first-order
  * coupon this shopper can still use. Null once they have placed an order, used it up, or
  * there is no such coupon, so the pack never promises something checkout would refuse.

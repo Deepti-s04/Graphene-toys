@@ -2,27 +2,32 @@ import { ExternalLink } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-// "Buy on Amazon" link for every product (owner request). Products have no stored Amazon
-// listing yet, so this opens an Amazon India search for the toy's name in a new tab.
+// "Buy on Amazon" link for every product (owner request). A toy with an ASIN opens its own
+// Amazon India listing; one without opens a search for the toy's name. Always a new tab.
 // It sits above a card's stretched link (relative z-10), so clicking it doesn't open the product.
 
-export function amazonUrl(name: string) {
-  return `https://www.amazon.in/s?k=${encodeURIComponent(name)}`;
+const ASIN = /^[A-Z0-9]{10}$/;
+
+export function amazonUrl(name: string, asin?: string | null) {
+  return asin && ASIN.test(asin) ? `https://www.amazon.in/dp/${asin}` : `https://www.amazon.in/s?k=${encodeURIComponent(name)}`;
 }
 
 export function BuyOnAmazon({
   name,
+  asin,
   size = "md",
   className,
 }: {
   name: string;
+  /** The toy's Amazon listing id; without it the button searches by name. */
+  asin?: string | null;
   /** sm: 36px tall (bestseller cards), md: 40px (shop cards), lg: 48px (product page). */
   size?: "sm" | "md" | "lg";
   className?: string;
 }) {
   return (
     <a
-      href={amazonUrl(name)}
+      href={amazonUrl(name, asin)}
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`Buy ${name} on Amazon (opens in a new tab)`}

@@ -39,6 +39,11 @@ const serverEnvSchema = z.object({
   EMAIL_FROM: optionalString,
   EMAIL_REPLY_TO: z.email().optional(),
 
+  // 2Factor.in SMS OTP (src/server/providers/sms.ts). TWOFACTOR_OTP_TEMPLATE is the DLT-approved
+  // template name in the 2Factor dashboard; unset uses 2Factor's shared default template.
+  TWOFACTOR_API_KEY: optionalString,
+  TWOFACTOR_OTP_TEMPLATE: optionalString,
+
   // Inngest: not needed for the local Inngest Dev Server.
   INNGEST_EVENT_KEY: optionalString,
   INNGEST_SIGNING_KEY: optionalString,
@@ -58,6 +63,21 @@ const serverEnvSchema = z.object({
   DELHIVERY_WEBHOOK_HEADER_NAME: optionalString,
   DELHIVERY_WEBHOOK_HEADER_VALUE: optionalString,
   DELHIVERY_PICKUP_LOCATION_NAME: optionalString,
+  // "false" sends real shipments to Delhivery. Anything else (including unset) is a dry run:
+  // the request is built and shown but never sent (src/modules/shipping/service.ts).
+  DELHIVERY_DRY_RUN: optionalString,
+  // "false" turns off automatic shipment creation when an order is confirmed (the admin button still works).
+  DELHIVERY_AUTO_CREATE: optionalString,
+  // Parcel size until products carry their own weight: grams, and centimetres.
+  DELHIVERY_DEFAULT_WEIGHT_G: optionalString,
+  DELHIVERY_DEFAULT_LENGTH_CM: optionalString,
+  DELHIVERY_DEFAULT_WIDTH_CM: optionalString,
+  DELHIVERY_DEFAULT_HEIGHT_CM: optionalString,
+  // WhatsApp Business (Meta Cloud API) for shipment updates. Off until the client has a business
+  // account and approved message templates (src/server/providers/whatsapp.ts).
+  WHATSAPP_ENABLED: optionalString,
+  WHATSAPP_PHONE_NUMBER_ID: optionalString,
+  WHATSAPP_ACCESS_TOKEN: optionalString,
   // Cloudinary (product photos). Uploads are signed here; the secret never reaches the browser.
   CLOUDINARY_CLOUD_NAME: optionalString,
   CLOUDINARY_API_KEY: optionalString,
