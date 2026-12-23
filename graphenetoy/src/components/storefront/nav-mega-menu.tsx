@@ -7,10 +7,14 @@ import { createPortal } from "react-dom";
 
 import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { AGE_LABELS, SAMPLE_TOYS, SITE_IMAGES, type AgeGroup, type SampleToy } from "@/modules/catalog/sample-toys";
+import { AGE_GROUPS, type AgeGroup } from "@/modules/catalog/constants";
+import type { StorefrontData, StorefrontToy } from "@/modules/catalog/storefront-types";
 import { BULK_TIERS, GIFT_OCCASIONS } from "@/modules/gifting/bulk";
 
+import { useMemo } from "react";
+
 import { BestsellerPodium } from "./bestseller-podium";
+import { useStorefrontData } from "./storefront-data";
 import { useBestsellers } from "./use-bestsellers";
 import { TierLadder } from "./gifts-experience";
 
@@ -23,7 +27,7 @@ import { TierLadder } from "./gifts-experience";
 
 export type MegaMenuId = "shop" | "ages" | "categories" | "bestsellers" | "gifts";
 
-type Tile = { href: string; title: string; caption: string; image: string; imagePosition?: string; rating?: string };
+type Tile = { href: string; title: string; caption: string; image: string; rating?: string };
 
 type MegaMenu = {
   title: string;
@@ -43,81 +47,87 @@ const AGE_TITLES: Record<AgeGroup, string> = {
   "13+": "Big Kid Lab",
 };
 
-// Catalogue categories (slugs match prisma/seed.ts). Photos are the closest landing-page
-// artwork until categories get their own images.
-const CATEGORY_TILES: Tile[] = [
-  { href: "/shop?category=educational-toys", title: "Educational Toys", caption: "STEM kits & puzzles", image: "/images/toys/circuit-kit.jpg" },
-  { href: "/shop?category=remote-control-toys", title: "Remote Control", caption: "RC cars, bots & drones", image: "/images/toys/robot.jpg" },
-  { href: "/shop?category=board-games", title: "Board Games", caption: "Family strategy nights", image: "/images/toys/ludo.jpg" },
-  { href: "/shop?category=soft-toys", title: "Soft Toys", caption: "Washable plush pals", image: "/images/toys/fox-plush.jpg" },
-  { href: "/shop?category=outdoor-toys", title: "Outdoor Toys", caption: "Backyard & park play", image: "/images/toys/balance-bike.jpg" },
-  { href: "/shop?category=building-blocks", title: "Building Blocks", caption: "Bricks, tiles & tracks", image: "/images/toys/train-track.jpg" },
-  { href: "/shop?category=arts-and-crafts", title: "Arts & Crafts", caption: "Colour, clay & DIY", image: "/images/toys/pastels.jpg" },
-  { href: "/shop?category=baby-and-toddler", title: "Baby & Toddler", caption: "Gentle first toys", image: "/images/toys/soft-blocks.jpg" },
-];
-
 /** Bestseller tiles; the order comes from live sales, ratings and reviews (ADR-033). */
-function bestsellerTile(toy: SampleToy): Tile {
+function bestsellerTile(toy: StorefrontToy): Tile {
   return {
     href: `/shop/${toy.id}`,
     title: toy.name,
     caption: formatInr(toy.pricePaise),
     image: toy.image,
-    imagePosition: toy.imagePosition,
-    rating: toy.rating,
+    rating: toy.rating ?? undefined,
   };
 }
 
-export const MEGA_MENUS: Record<MegaMenuId, MegaMenu> = {
-  shop: {
-    title: "Shop all toys",
-    blurb: "Every toy in the store, with live prices and stock. Start with a quick pick.",
-    cta: { href: "/shop", label: "Browse every toy" },
-    tiles: [
-      { href: "/new-arrivals", title: "New arrivals", caption: "Just landed on the shelf", image: "/images/toys/robot.jpg" },
-      { href: "/shop?inStock=true", title: "Ready to ship", caption: "In stock right now", image: "/images/toys/train-track.jpg" },
-      { href: "/shop?price=under-500", title: "Under ₹500", caption: "Pocket-money treats", image: "/images/toys/pastels.jpg" },
-      { href: "/shop?price=500-1000", title: "Gifts ₹500–₹1,000", caption: "Birthday-party sweet spot", image: "/images/toys/alphabet-blocks.jpg" },
-    ],
-  },
-  ages: {
-    title: "Shop by age",
-    blurb: "Toys matched to each stage, from first grasps to big-kid builds.",
-    cta: { href: "/shop", label: "All ages" },
-    tiles: (Object.keys(AGE_TITLES) as AgeGroup[]).map((age) => ({
-      href: `/shop?age=${encodeURIComponent(age)}`,
-      title: AGE_TITLES[age],
-      caption: `Ages ${AGE_LABELS[age]}`,
-      image: SITE_IMAGES.ages[age],
-    })),
-  },
-  categories: {
-    title: "Categories",
-    blurb: "Eight play worlds. Pick one to see every toy in it.",
-    cta: { href: "/shop", label: "See all categories" },
-    tiles: CATEGORY_TILES,
-  },
-  bestsellers: {
-    title: "Bestsellers",
-    blurb: "The toys families keep coming back for.",
-    cta: { href: "/bestsellers", label: "Open the bestsellers page" },
-    layout: "podium",
-    // Filled in MegaMenuPanel from useBestsellers(), so the order is live.
-    tiles: SAMPLE_TOYS.map(bestsellerTile),
-  },
-  gifts: {
-    title: "Gifts & bulk orders",
-    blurb: `Return gifts, class sets and festive hampers. Order 10 or more of a toy and save up to ${BULK_TIERS[BULK_TIERS.length - 1].percentOff}%, with free extras.`,
-    cta: { href: "/gifts", label: "Build a gift quote" },
-    layout: "gifts",
-    tiles: GIFT_OCCASIONS.map((o) => ({
-      href: "/gifts#quote",
-      title: `${o.emoji} ${o.title}`,
-      caption: o.caption,
-      image: o.image,
-    })),
-  },
-};
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/**
+ * The menus, built from the real catalogue: every tile's photo is one of the shop's own toys, and
+ * a tile with nothing behind it (no toy in that price range, an empty category) is left out.
+ */
+function buildMegaMenus(data: StorefrontData, bestsellers: StorefrontToy[]): Record<MegaMenuId, MegaMenu> {
+  const { toys, categories, ages, total } = data;
+  const firstWhere = (test: (toy: StorefrontToy) => boolean) => toys.find(test)?.image ?? null;
+  const shopTiles: (Tile | null)[] = [
+    toys[0] ? { href: "/new-arrivals", title: "New arrivals", caption: "Just landed on the shelf", image: toys[0].image } : null,
+    toys[1] ? { href: "/shop?inStock=true", title: "Ready to ship", caption: "In stock right now", image: toys[1].image } : null,
+    firstWhere((t) => t.pricePaise < 50_000)
+      ? { href: "/shop?price=under-500", title: "Under ₹500", caption: "Pocket-money treats", image: firstWhere((t) => t.pricePaise < 50_000)! }
+      : null,
+    firstWhere((t) => t.pricePaise >= 50_000 && t.pricePaise <= 100_000)
+      ? { href: "/shop?price=500-1000", title: "Gifts ₹500–₹1,000", caption: "Birthday-party sweet spot", image: firstWhere((t) => t.pricePaise >= 50_000 && t.pricePaise <= 100_000)! }
+      : null,
+  ];
+  const categoryTiles: Tile[] = categories
+    .filter((c) => c.image)
+    .slice(0, 8)
+    .map((c) => ({ href: `/shop?category=${encodeURIComponent(c.slug)}`, title: c.name, caption: plural(c.count, "toy"), image: c.image! }));
+
+  return {
+    shop: {
+      title: "Shop all toys",
+      blurb: `All ${total} toys in the store, with live prices and stock. Start with a quick pick.`,
+      cta: { href: "/shop", label: "Browse every toy" },
+      tiles: shopTiles.filter((t): t is Tile => t !== null),
+    },
+    ages: {
+      title: "Shop by age",
+      blurb: "Toys matched to each stage, from first grasps to big-kid builds.",
+      cta: { href: "/shop", label: "All ages" },
+      tiles: (Object.keys(AGE_TITLES) as AgeGroup[])
+        .filter((age) => ages[age].image)
+        .map((age) => ({
+          href: `/shop?age=${encodeURIComponent(age)}`,
+          title: AGE_TITLES[age],
+          caption: `Ages ${AGE_GROUPS[age].label} · ${plural(ages[age].count, "toy")}`,
+          image: ages[age].image!,
+        })),
+    },
+    categories: {
+      title: "Categories",
+      blurb: `${plural(categories.length, "play world")}. Pick one to see every toy in it.`,
+      cta: { href: "/shop", label: "See all categories" },
+      tiles: categoryTiles,
+    },
+    bestsellers: {
+      title: "Bestsellers",
+      blurb: "The toys families keep coming back for.",
+      cta: { href: "/bestsellers", label: "Open the bestsellers page" },
+      layout: "podium",
+      tiles: bestsellers.map(bestsellerTile),
+    },
+    gifts: {
+      title: "Gifts & bulk orders",
+      blurb: `Return gifts, class sets and festive hampers. Order 10 or more of a toy and save up to ${BULK_TIERS[BULK_TIERS.length - 1].percentOff}%, with free extras.`,
+      cta: { href: "/gifts", label: "Build a gift quote" },
+      layout: "gifts",
+      // Each occasion wears a photo of one of the shop's toys.
+      tiles: GIFT_OCCASIONS.flatMap((o, i) => {
+        const image = toys.length ? toys[i % toys.length].image : null;
+        return image ? [{ href: "/gifts#quote", title: `${o.emoji} ${o.title}`, caption: o.caption, image }] : [];
+      }),
+    },
+  };
+}
 
 /** Delay before the first tile, so tiles start once the panel has mostly unrolled. */
 const TILE_START_MS = 260;
@@ -140,8 +150,8 @@ export function MegaMenuPanel({
   onEmptyHover: () => void;
 }) {
   const bestsellers = useBestsellers();
-  const base = MEGA_MENUS[id];
-  const menu = id === "bestsellers" ? { ...base, tiles: bestsellers.map(bestsellerTile) } : base;
+  const data = useStorefrontData();
+  const menu = useMemo(() => buildMegaMenus(data, bestsellers)[id], [data, bestsellers, id]);
   const columns = menu.tiles.length >= 8 ? "lg:grid-cols-4" : menu.tiles.length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-4";
   const itemStyle = (i: number) => ({ animationDelay: `${TILE_START_MS + i * TILE_STEP_MS}ms` });
   const itemClass = "motion-safe:animate-[mega-item_900ms_cubic-bezier(0.075,0.82,0.165,1)_both]";
@@ -257,7 +267,6 @@ function TileLink({ tile, onNavigate }: { tile: Tile; onNavigate: () => void }) 
           alt=""
           fill
           sizes="(min-width: 1280px) 220px, 18vw"
-          style={{ objectPosition: tile.imagePosition }}
           className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
         />
       </span>

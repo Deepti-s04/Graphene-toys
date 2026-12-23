@@ -93,9 +93,17 @@ export function getEnv(): ServerEnv {
   if (cached) return cached;
 
   // Treat empty strings (`KEY=` in .env files) as unset.
-  const raw = Object.fromEntries(
+  const raw: Record<string, string | undefined> = Object.fromEntries(
     Object.entries(process.env).filter(([, value]) => value !== ""),
   );
+
+  // On Vercel every deployment has its own address, so BETTER_AUTH_URL may be left unset there:
+  // production uses the project's production domain, previews use that deployment's own address.
+  // Setting BETTER_AUTH_URL explicitly (for example to a custom domain) always wins.
+  if (!raw.BETTER_AUTH_URL) {
+    const host = raw.VERCEL_ENV === "production" ? (raw.VERCEL_PROJECT_PRODUCTION_URL ?? raw.VERCEL_URL) : raw.VERCEL_URL;
+    if (host) raw.BETTER_AUTH_URL = `https://${host}`;
+  }
 
   const result = serverEnvSchema.safeParse(raw);
   if (!result.success) {

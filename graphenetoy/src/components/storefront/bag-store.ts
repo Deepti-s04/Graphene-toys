@@ -1,7 +1,6 @@
 "use client";
 
 import { MAX_LINE_QTY } from "@/modules/catalog/constants";
-import type { SampleToy } from "@/modules/catalog/sample-toys";
 
 // Browser-only bag preview, kept in localStorage so it survives page navigation and
 // syncs across tabs. Read with useSyncExternalStore: the server snapshot is an empty,
@@ -9,8 +8,13 @@ import type { SampleToy } from "@/modules/catalog/sample-toys";
 // Prices stored here are for display only; checkout re-reads them from the server
 // (RFC §4.3). The server-side cart (RFC §6.3) replaces this later.
 
-/** What the bag needs to show a line: a sample toy, or a catalogue variant from /shop. */
-export type BagItem = Pick<SampleToy, "id" | "name" | "pricePaise" | "imagePosition"> & {
+/** What the bag needs to show a line: a catalogue variant (from /shop or a landing-page toy). */
+export type BagItem = {
+  id: string;
+  name: string;
+  pricePaise: number;
+  /** CSS object-position, to keep the toy in frame when the photo is cropped. */
+  imagePosition?: string;
   image: string | null;
   /** Most the shopper can take (live stock, capped); quantity can't go above it. */
   maxQty?: number;
@@ -20,7 +24,7 @@ export type BagState = {
   /** False until the browser copy has been read. */
   ready: boolean;
   qty: ReadonlyMap<string, number>;
-  /** Catalogue items by variant id. Sample toys are looked up from SAMPLE_TOYS instead. */
+  /** Catalogue items by variant id. */
   items: ReadonlyMap<string, BagItem>;
 };
 

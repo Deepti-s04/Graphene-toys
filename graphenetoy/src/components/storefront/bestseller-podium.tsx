@@ -8,7 +8,7 @@ import { useState } from "react";
 
 import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import type { SampleToy } from "@/modules/catalog/sample-toys";
+import type { StorefrontToy } from "@/modules/catalog/storefront-types";
 
 
 // Bestsellers mega menu: a winners' podium for the top three. The steps rise, the toys pop
@@ -26,7 +26,7 @@ const CONFETTI_COLOURS = ["bg-light-secondary", "bg-amber-400", "bg-light-primar
 
 const random = (min: number, max: number) => min + Math.random() * (max - min);
 
-export function BestsellerPodium({ toys, onNavigate }: { toys: SampleToy[]; onNavigate: () => void }) {
+export function BestsellerPodium({ toys, onNavigate }: { toys: StorefrontToy[]; onNavigate: () => void }) {
   const reduceMotion = useReducedMotion();
   // Browser-only (opens on hover), so random is fine.
   const [confetti] = useState(() =>
@@ -84,7 +84,6 @@ export function BestsellerPodium({ toys, onNavigate }: { toys: SampleToy[]; onNa
                       alt=""
                       fill
                       sizes="176px"
-                      style={{ objectPosition: toy.imagePosition }}
                       className="object-cover transition-transform duration-200 ease-card group-hover:scale-105"
                     />
                   </span>
@@ -93,7 +92,7 @@ export function BestsellerPodium({ toys, onNavigate }: { toys: SampleToy[]; onNa
                   </span>
                   <span className="flex items-center justify-between font-body text-label-sm text-light-on-surface-variant">
                     <span className="font-headline text-label-lg text-light-on-surface tabular-nums">{formatInr(toy.pricePaise)}</span>
-                    <span className="tabular-nums">{toy.rating} ★</span>
+                    {toy.rating && <span className="tabular-nums">{toy.rating} ★</span>}
                   </span>
                 </Link>
 

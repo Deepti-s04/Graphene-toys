@@ -1,5 +1,6 @@
 import "../christmas.css";
 
+import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { BagDrawer, ActionToast } from "@/components/storefront/bag-drawer";
@@ -26,6 +27,13 @@ import { cn } from "@/lib/utils";
 // this page only. Set to false to go back to the
 // everyday look; see src/app/christmas.css for how to remove it completely.
 const CHRISTMAS_THEME = true;
+
+export const metadata: Metadata = {
+  title: "Graphene Toys · Toys for every age, delivered across India",
+  description:
+    "Shop RC cars, die-cast models, building blocks, plush, puzzles and art kits by age at Graphene Toys. Cash on delivery, free shipping from ₹999 and bulk discounts for return gifts.",
+  alternates: { canonical: "/" },
+};
 
 /** A full-width band behind one section: its own background and a firm line above and below. */
 function Band({ children, className, last }: { children: React.ReactNode; className?: string; last?: boolean }) {

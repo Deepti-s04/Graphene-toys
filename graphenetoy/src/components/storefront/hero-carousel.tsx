@@ -93,7 +93,6 @@ export function HeroCarousel() {
           sizes="(min-width: 1280px) 600px, (min-width: 1024px) 50vw, 100vw"
           preload={index === 0}
           draggable={false}
-          style={{ objectPosition: slide.imagePosition }}
           className="pointer-events-none object-cover transition-transform duration-200 ease-card group-hover:scale-105"
         />
         <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-light-inverse-surface/65 via-transparent to-light-inverse-surface/30" />

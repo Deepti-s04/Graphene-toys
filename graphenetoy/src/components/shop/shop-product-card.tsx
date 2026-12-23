@@ -123,23 +123,24 @@ export function ShopProductCard({
         </header>
       </div>
 
-      <div className="flex flex-col gap-2.5">
-        <footer className="flex flex-col items-stretch gap-2.5 border-t border-outline-variant/40 pt-4 min-[400px]:flex-row min-[400px]:items-center min-[400px]:justify-between min-[400px]:gap-3">
-          <div className="flex min-w-0 flex-col">
-            <span className="type-title-lg font-extrabold text-on-surface tabular-nums">
-              {product.priceVaries && <span className="mr-1 type-label-sm text-on-surface-variant">From</span>}
-              {formatInr(pricePaise)}
+      <div className="flex flex-col gap-3 border-t border-outline-variant/40 pt-4">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="type-title-lg font-extrabold text-on-surface tabular-nums">
+            {product.priceVaries && <span className="mr-1 type-label-sm text-on-surface-variant">From</span>}
+            {formatInr(pricePaise)}
+          </span>
+          {discountPercent > 0 && (
+            <span className="type-label-sm text-on-surface-variant line-through tabular-nums">
+              <span className="sr-only">MRP </span>
+              {formatInr(mrpPaise)}
             </span>
-            {discountPercent > 0 && (
-              <span className="type-label-sm text-on-surface-variant line-through tabular-nums">
-                <span className="sr-only">MRP </span>
-                {formatInr(mrpPaise)}
-              </span>
-            )}
-          </div>
+          )}
+        </div>
+        {/* Price on its own row; the two buttons share the next row so nothing overlaps the price. */}
+        <div className="grid grid-cols-2 items-center gap-2 *:w-full! *:min-w-0">
           <AddToCartButton product={product} openBag={openBagOnAdd} compact />
-        </footer>
-        <BuyOnAmazon name={product.name} asin={product.amazonAsin} size="sm" />
+          <BuyOnAmazon name={product.name} asin={product.amazonAsin} size="md" className="px-2 text-label-sm sm:text-label-lg" />
+        </div>
       </div>
     </article>
   );
