@@ -8,9 +8,10 @@ import { useTransition } from "react";
 import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { BuyOnAmazon } from "@/components/shop/buy-on-amazon";
-import { AGE_LABELS, type SampleToy } from "@/modules/catalog/sample-toys";
+import { AgeSticker, toneForAge } from "@/components/shop/age-style";
+import type { StorefrontToy } from "@/modules/catalog/storefront-types";
 
-import { AGE_TONES } from "@/components/shop/age-style";
+import { useStorefrontData } from "./storefront-data";
 
 import { BrowseForKid } from "./browse-for-kid";
 import { useStorefront, type AgeFilter } from "./storefront-provider";
@@ -44,6 +45,9 @@ function BoldNumbers({ text }: { text: string }) {
   );
 }
 
+/** How many toys the landing page's Curated toys section shows at once. */
+const CURATED_LIMIT = 12;
+
 export function FeaturedToys() {
   const {
     toys,
@@ -57,6 +61,10 @@ export function FeaturedToys() {
     toggleWishlistFilter,
     resetFilters,
   } = useStorefront();
+  const { total } = useStorefrontData();
+  // The landing page shows a taste of the shop; the rest is one click away on /shop.
+  const shown = filteredToys.slice(0, CURATED_LIMIT);
+  const categoryName = toys.find((toy) => toy.categorySlug === category)?.category ?? category;
   // Chips show their age tint while no age is selected, and turn neutral once one is.
   const agePicked = age !== "all";
 
@@ -95,8 +103,8 @@ export function FeaturedToys() {
                 </span>
               </div>
               <p className="mt-1 font-body text-body-md text-light-on-surface-variant" aria-live="polite">
-                Showing <strong className="font-extrabold tabular-nums text-light-on-surface">{filteredToys.length}</strong> of{" "}
-                <strong className="font-extrabold tabular-nums text-light-on-surface">{toys.length}</strong> toys
+                Showing <strong className="font-extrabold tabular-nums text-light-on-surface">{shown.length}</strong> of{" "}
+                <strong className="font-extrabold tabular-nums text-light-on-surface">{category === "all" && age === "all" && !wishlistOnly ? total : filteredToys.length}</strong> toys
               </p>
             </div>
           </div>
@@ -132,7 +140,7 @@ export function FeaturedToys() {
         <div className="mb-gutter-lg flex flex-wrap items-center gap-2">
           <span className="font-body text-label-sm text-light-on-surface-variant">Active filter:</span>
           {category !== "all" && (
-            <FilterPill label={category} clearLabel="Clear category filter" onClear={() => filterByCategory("all")} />
+            <FilterPill label={categoryName} clearLabel="Clear category filter" onClear={() => filterByCategory("all")} />
           )}
           {wishlistOnly && (
             <FilterPill label="Saved toys only" clearLabel="Show all toys" onClear={toggleWishlistFilter} />
@@ -140,9 +148,9 @@ export function FeaturedToys() {
         </div>
       )}
 
-      {filteredToys.length > 0 ? (
+      {shown.length > 0 ? (
         <div key={filterKey} className="grid grid-cols-1 items-stretch gap-gutter-xl sm:grid-cols-2 lg:grid-cols-4">
-          {filteredToys.map((toy, i) => (
+          {shown.map((toy, i) => (
             <ProductCard key={toy.id} toy={toy} delayMs={Math.min(i * 40, 240)} />
           ))}
         </div>
@@ -196,14 +204,14 @@ function FilterPill({ label, clearLabel, onClear }: { label: string; clearLabel:
 }
 
 /** The Curated toys card. Also used by the /bestsellers chart. */
-export function ProductCard({ toy, delayMs }: { toy: SampleToy; delayMs: number }) {
+export function ProductCard({ toy, delayMs }: { toy: StorefrontToy; delayMs: number }) {
   const { wishlist, toggleWishlist, addToBag, surpriseId } = useStorefront();
   const saved = wishlist.has(toy.id);
   const surprise = surpriseId === toy.id;
-  // Sample toy ids match catalogue slugs: open the real product page.
+  // A toy's id is its catalogue slug: open the real product page.
   const href = `/shop/${toy.id}`;
   const [adding, startAdding] = useTransition();
-  const tone = AGE_TONES[toy.ageGroup];
+  const tone = toneForAge(toy.ageMin);
 
   return (
     <article
@@ -229,7 +237,6 @@ export function ProductCard({ toy, delayMs }: { toy: SampleToy; delayMs: number 
               alt=""
               fill
               sizes="(min-width: 1280px) 280px, (min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
-              style={{ objectPosition: toy.imagePosition }}
               className="object-cover transition-transform duration-200 ease-card group-hover:scale-105"
             />
           </Link>
@@ -252,24 +259,19 @@ export function ProductCard({ toy, delayMs }: { toy: SampleToy; delayMs: number 
           </button>
         </div>
         {/* Age sticker: straddles the photo's bottom edge, a little crooked, like a sticker on the box. */}
-        <span
-          className={cn(
-            "absolute -bottom-3.5 left-3 inline-flex -rotate-3 items-baseline gap-1 rounded-full border-2 bg-light-surface-container-lowest px-3 py-0.5 font-headline text-light-on-surface shadow-sm transition-transform duration-200 group-hover:rotate-0",
-            tone.border,
-          )}
-        >
-          <span className="font-body text-[10px] font-bold tracking-wider uppercase">Ages</span>
-          <strong className="text-lg leading-none font-extrabold tabular-nums">{AGE_LABELS[toy.ageGroup]}</strong>
-        </span>
+        <AgeSticker min={toy.ageMin} max={toy.ageMax} tone={tone} />
         </div>
         <header className="flex flex-col gap-1 pt-2">
-          <div className="flex items-center justify-end gap-2">
-            <span className="inline-flex items-center gap-1 font-body text-label-sm text-light-on-surface-variant tabular-nums">
-              <Star className={cn("size-3.5 fill-current", tone.star)} aria-hidden="true" />
-              <strong className="font-extrabold text-light-on-surface">{toy.rating}</strong>
-              <span>({toy.reviews})</span>
-            </span>
-          </div>
+          {/* Only verified-purchase ratings exist, so a toy nobody has reviewed yet shows none. */}
+          {toy.rating && (
+            <div className="flex items-center justify-end gap-2">
+              <span className="inline-flex items-center gap-1 font-body text-label-sm text-light-on-surface-variant tabular-nums">
+                <Star className={cn("size-3.5 fill-current", tone.star)} aria-hidden="true" />
+                <strong className="font-extrabold text-light-on-surface">{toy.rating}</strong>
+                <span>({toy.reviews})</span>
+              </span>
+            </div>
+          )}
           <h3 className="font-headline text-title-md text-light-on-surface">
             <Link
               href={href}
@@ -278,7 +280,7 @@ export function ProductCard({ toy, delayMs }: { toy: SampleToy; delayMs: number 
               {toy.name}
             </Link>
           </h3>
-          <p className="font-body text-body-md text-light-on-surface-variant">{toy.description}</p>
+          {toy.description && <p className="line-clamp-2 font-body text-body-md text-light-on-surface-variant">{toy.description}</p>}
         </header>
       </div>
       <div className="flex flex-col gap-2.5">

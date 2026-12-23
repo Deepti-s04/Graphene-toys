@@ -17,7 +17,8 @@ const PAGE_SIZE = 24;
 
 export const metadata: Metadata = {
   title: "New arrivals · Graphene Toys",
-  description: "The newest toys to land at Graphene Toys.",
+  description: "The newest toys at Graphene Toys: fresh RC cars, models, blocks, plush and puzzles, with live prices and stock.",
+  alternates: { canonical: "/new-arrivals" },
 };
 
 export default function NewArrivalsPage() {

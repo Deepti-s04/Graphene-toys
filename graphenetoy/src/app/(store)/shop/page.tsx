@@ -19,10 +19,33 @@ import { productListQuerySchema, type ProductListQuery } from "@/modules/catalog
 import { getAgeGroupCounts, getCategoryTree, listBrands, listProducts } from "@/modules/catalog/service";
 import type { CategoryNode, ProductListResponse } from "@/modules/catalog/types";
 
-export const metadata: Metadata = {
-  title: "Shop all toys · Graphene Toys",
-  description: "Browse every toy at Graphene Toys. Filter by category, age, brand, price and availability.",
-};
+const SHOP_TITLE = "Shop all toys · Graphene Toys";
+const SHOP_DESCRIPTION =
+  "Browse every toy at Graphene Toys, with live prices and stock. Filter by category, age, brand and price: RC cars, die-cast models, blocks, plush, puzzles and art kits.";
+
+/**
+ * A plain category page (/shop?category=x) is worth indexing under its own title. Any other
+ * combination (search, sort, filters, page 2…) is the same toys in a different order: it points
+ * back to /shop and asks search engines not to index it.
+ */
+export async function generateMetadata({ searchParams }: PageProps<"/shop">): Promise<Metadata> {
+  const params = flatten(await searchParams);
+  const keys = Object.keys(params);
+  if (keys.length === 0) return { title: SHOP_TITLE, description: SHOP_DESCRIPTION, alternates: { canonical: "/shop" } };
+
+  if (keys.length === 1 && params.category) {
+    const category = findCategory(await getCategoryTree(), params.category);
+    if (category) {
+      const label = /toys?$/i.test(category.name) ? category.name : `${category.name} toys`;
+      return {
+        title: `${label} · Graphene Toys`,
+        description: `Shop ${label.toLowerCase()} at Graphene Toys: ${category.productCount} toy${category.productCount === 1 ? "" : "s"} with live prices and stock, cash on delivery and fast shipping across India.`,
+        alternates: { canonical: `/shop?category=${encodeURIComponent(category.slug)}` },
+      };
+    }
+  }
+  return { title: SHOP_TITLE, description: SHOP_DESCRIPTION, alternates: { canonical: "/shop" }, robots: { index: false, follow: true } };
+}
 
 // /shop: every listed product, with filters, sorting and pagination.
 // State is in the URL: ?q=&category=&age=&brand=a,b&price=500-1000&inStock=true&sort=&page=

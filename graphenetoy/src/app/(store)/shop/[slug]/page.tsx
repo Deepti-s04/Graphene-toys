@@ -4,6 +4,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
 
+import { JsonLd } from "@/components/seo/json-ld";
+import { absoluteUrl, SITE_NAME } from "@/lib/seo";
+
 import { BuyBox } from "@/components/shop/buy-box";
 import { ProductDetailsTabs } from "@/components/shop/product-details-tabs";
 import { ProductGallery } from "@/components/shop/product-gallery";
@@ -40,10 +43,14 @@ export async function generateMetadata({ params }: PageProps<"/shop/[slug]">): P
   // Cached content only (no live stock read), so the <head> can be prerendered.
   const product = await getProductMeta(slug);
   if (!product) return { title: "Toy not found · Graphene Toys" };
+  const description = (product.shortDescription ?? product.description).replace(/\s+/g, " ").trim().slice(0, 160);
+  const image = product.images[0] ? [{ url: product.images[0].url, alt: product.images[0].alt }] : undefined;
   return {
     title: `${product.name} · Graphene Toys`,
-    description: product.shortDescription ?? product.description.slice(0, 160),
-    openGraph: product.images[0] ? { images: [{ url: product.images[0].url, alt: product.images[0].alt }] } : undefined,
+    description,
+    alternates: { canonical: `/shop/${slug}` },
+    openGraph: { type: "website", title: product.name, description, url: `/shop/${slug}`, images: image },
+    twitter: { card: "summary_large_image", title: product.name, description, images: image?.map((i) => i.url) },
   };
 }
 
@@ -89,8 +96,40 @@ async function Product({ params }: { params: PageProps<"/shop/[slug]">["params"]
     ...(product.variants.length > 1 ? [{ label: "Options", value: `${product.variants.length} to choose from` }] : []),
   ];
 
+  // Schema.org Product + Offer + rating + breadcrumbs: price, stock and stars in search results and
+  // AI answers. Rating counts verified purchases only (ADR-046), so it matches what shoppers see.
+  const inStock = product.variants.some((v) => v.availability.status !== "out_of_stock");
+  const offerBase = { "@type": "Offer", priceCurrency: product.priceRange.currency, availability: `https://schema.org/${inStock ? "InStock" : "OutOfStock"}`, itemCondition: "https://schema.org/NewCondition", url: absoluteUrl(`/shop/${product.slug}`) };
+  const productJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    "@id": absoluteUrl(`/shop/${product.slug}#product`),
+    name: product.name,
+    description: (product.shortDescription ?? product.description).replace(/\s+/g, " ").trim(),
+    sku: product.variants[0]?.sku,
+    image: product.images.map((i) => i.url),
+    category: product.breadcrumbs.map((c) => c.name).join(" > ") || product.category.name,
+    brand: { "@type": "Brand", name: product.brand?.name ?? SITE_NAME },
+    ...(product.ageMin !== null ? { audience: { "@type": "PeopleAudience", suggestedMinAge: product.ageMin, ...(product.ageMax !== null ? { suggestedMaxAge: product.ageMax } : {}) } } : {}),
+    offers:
+      product.variants.length > 1 && product.priceRange.minPaise !== product.priceRange.maxPaise
+        ? { ...offerBase, "@type": "AggregateOffer", lowPrice: (product.priceRange.minPaise / 100).toFixed(2), highPrice: (product.priceRange.maxPaise / 100).toFixed(2), offerCount: product.variants.length }
+        : { ...offerBase, price: (product.priceRange.minPaise / 100).toFixed(2) },
+    ...(rating.count > 0 ? { aggregateRating: { "@type": "AggregateRating", ratingValue: rating.average, reviewCount: rating.count, bestRating: 5, worstRating: 1 } } : {}),
+  };
+  const breadcrumbJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Shop", item: absoluteUrl("/shop") },
+      ...product.breadcrumbs.map((c, i) => ({ "@type": "ListItem", position: i + 2, name: c.name, item: absoluteUrl(`/shop?category=${encodeURIComponent(c.slug)}`) })),
+      { "@type": "ListItem", position: product.breadcrumbs.length + 2, name: product.name },
+    ],
+  };
+
   return (
     <div className="flex flex-col gap-section">
+      <JsonLd data={[productJsonLd, breadcrumbJsonLd]} />
       <div className="flex flex-col gap-gutter-lg">
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-x-gutter-md gap-y-gutter-sm">
           <Link

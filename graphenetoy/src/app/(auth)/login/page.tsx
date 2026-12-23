@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { AuthPanel } from "@/components/auth/auth-panel";
 import { SignedOutOnly } from "@/components/auth/signed-out-only";
 
-export const metadata: Metadata = { title: "Sign in · Graphene Toys" };
+export const metadata: Metadata = { title: "Sign in · Graphene Toys", robots: { index: false, follow: true } };
 
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (

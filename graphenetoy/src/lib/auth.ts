@@ -30,10 +30,19 @@ const env = getEnv();
 const PHONE_PLACEHOLDER_EMAIL_DOMAIN = "@phone.graphenetoy.invalid";
 const isDeliverable = (email: string) => !email.endsWith(PHONE_PLACEHOLDER_EMAIL_DOMAIN);
 
+/**
+ * Addresses the site is served from. On Vercel the same deployment answers on its own address, its
+ * branch address and the production domain, and a sign-in started on one of them must be trusted.
+ */
+function trustedSiteOrigins(): string[] {
+  const hosts = [process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL];
+  return [...new Set([env.BETTER_AUTH_URL, ...hosts.filter((h): h is string => Boolean(h)).map((h) => `https://${h}`)])];
+}
+
 export const auth = betterAuth({
   secret: env.BETTER_AUTH_SECRET,
   baseURL: env.BETTER_AUTH_URL,
-  trustedOrigins: [env.BETTER_AUTH_URL],
+  trustedOrigins: trustedSiteOrigins(),
 
   database: prismaAdapter(prisma, { provider: "postgresql" }),
 

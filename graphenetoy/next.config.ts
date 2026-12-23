@@ -36,6 +36,10 @@ const nextConfig: NextConfig = {
     remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }],
     // 75 is the default; 90 for the larger review-wheel product shots.
     qualities: [75, 90],
+    // Fewer widths = a much shorter srcset on every <img> (the landing page has ~120 of them).
+    // Cloudinary cuts each size on demand, so nothing is lost but markup.
+    deviceSizes: [640, 828, 1200, 1920],
+    imageSizes: [96, 192, 384],
   },
   turbopack: {
     // Pin the root: a stray package-lock.json in a parent folder otherwise confuses root detection.

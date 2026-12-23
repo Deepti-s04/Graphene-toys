@@ -9,7 +9,8 @@ import { useState, useTransition } from "react";
 import { formatInr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { amazonUrl } from "@/components/shop/buy-on-amazon";
-import { AGE_LABELS, type SampleToy } from "@/modules/catalog/sample-toys";
+import { ageLabel } from "@/components/shop/shop-options";
+import type { StorefrontToy } from "@/modules/catalog/storefront-types";
 
 import { useStorefront } from "./storefront-provider";
 
@@ -39,7 +40,7 @@ const CARDS_START = 0.3;
 type Slot = { level: number; center: number };
 
 type Drop = Slot & {
-  toy: SampleToy;
+  toy: StorefrontToy;
   delay: number;
   tilt: number;
   spin: number;
@@ -108,7 +109,7 @@ function planSlots(): Slot[] {
   ];
 }
 
-function planDrops(toys: SampleToy[]): Drop[] {
+function planDrops(toys: StorefrontToy[]): Drop[] {
   const slots = planSlots();
   const picks = shuffle(toys).slice(0, slots.length);
 
@@ -138,7 +139,7 @@ export function BestsellerDrop({
   onNavigate,
   variant = "glimpse",
 }: {
-  toys: SampleToy[];
+  toys: StorefrontToy[];
   onNavigate?: () => void;
   /** "glimpse": header menu preview. "page": the /bestsellers hero, a bit taller and busier. */
   variant?: "glimpse" | "page";
@@ -344,7 +345,7 @@ function ConfettiPuffs() {
 
 /** Small version of the landing page's product card, with Add to cart and Buy on Amazon.
  *  The name is a stretched link (whole card opens the toy); the buttons sit above it. */
-function DropCard({ toy, onNavigate }: { toy: SampleToy; onNavigate?: () => void }) {
+function DropCard({ toy, onNavigate }: { toy: StorefrontToy; onNavigate?: () => void }) {
   const { addToBag, wishlist, toggleWishlist } = useStorefront();
   const [adding, startAdding] = useTransition();
   const saved = wishlist.has(toy.id);
@@ -360,7 +361,6 @@ function DropCard({ toy, onNavigate }: { toy: SampleToy; onNavigate?: () => void
           alt=""
           fill
           sizes="200px"
-          style={{ objectPosition: toy.imagePosition }}
           className="object-cover transition-transform duration-200 ease-card group-hover:scale-105"
         />
         {/* Same favourites heart as the landing page's Curated toys cards. */}
@@ -378,10 +378,12 @@ function DropCard({ toy, onNavigate }: { toy: SampleToy; onNavigate?: () => void
         </button>
       </span>
       <span className="flex items-center justify-between gap-2">
-        <span className="font-mono text-mono-md text-light-tertiary">Ages {AGE_LABELS[toy.ageGroup]}</span>
-        <span className="font-body text-label-sm text-light-on-surface-variant tabular-nums">
-          {toy.rating} ★ ({toy.reviews})
-        </span>
+        <span className="font-mono text-mono-md text-light-tertiary">{ageLabel(toy.ageMin, toy.ageMax)}</span>
+        {toy.rating && (
+          <span className="font-body text-label-sm text-light-on-surface-variant tabular-nums">
+            {toy.rating} ★ ({toy.reviews})
+          </span>
+        )}
       </span>
       <h3 className="line-clamp-1 font-headline text-label-lg text-light-on-surface transition-colors duration-200 group-hover:text-light-primary">
         <Link

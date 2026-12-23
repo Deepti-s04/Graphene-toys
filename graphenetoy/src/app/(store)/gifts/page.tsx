@@ -11,7 +11,8 @@ import { StorefrontProvider } from "@/components/storefront/storefront-provider"
 
 export const metadata: Metadata = {
   title: "Return gifts & bulk orders · Graphene Toys",
-  description: "Bulk discounts and exclusive offers on return gifts, class sets and festive hampers.",
+  description: "Bulk discounts of 10% to 25% on return gifts, class sets and festive hampers: order 10 or more toys and save, with free shipping and extras.",
+  alternates: { canonical: "/gifts" },
 };
 
 export default function GiftsPage() {

@@ -1,4 +1,4 @@
-import type { SampleToy } from "./sample-toys";
+import type { StorefrontToy } from "./storefront-types";
 
 /**
  * Bestseller ranking (ADR-033). Pure and browser-safe: the server supplies per-toy stats,
@@ -20,21 +20,20 @@ const WEIGHTS = { sales: 0.5, rating: 0.3, reviews: 0.2 } as const;
 const RATING_PRIOR = 4;
 const RATING_PRIOR_WEIGHT = 10;
 
-/** Live numbers for one toy, keyed by product slug (= SampleToy.id). */
+/** Live numbers for one toy, keyed by product slug (= StorefrontToy.id). */
 export type BestsellerStat = { unitsSold: number; reviewCount: number; averageRating: number | null };
 export type BestsellerStats = Record<string, BestsellerStat>;
 
-/** A toy as shown in bestseller lists: rating/reviews from live data when there is any. */
-export type RankedToy = SampleToy & { unitsSold: number; score: number };
+/** A toy as shown in bestseller lists, with its units sold and score. */
+export type RankedToy = StorefrontToy & { unitsSold: number; score: number };
 
-export function rankBestsellers(toys: readonly SampleToy[], stats: BestsellerStats = {}): RankedToy[] {
-  // Live reviews win; a toy nobody has reviewed in the store keeps its sample figures.
-  const merged = toys.map((toy) => {
-    const stat = stats[toy.id];
-    const live = stat && stat.reviewCount > 0 && stat.averageRating !== null;
-    const reviews = live ? stat.reviewCount : toy.reviews;
-    const rating = live ? stat.averageRating! : Number.parseFloat(toy.rating) || 0;
-    return { toy, unitsSold: stat?.unitsSold ?? 0, reviews, rating };
+export function rankBestsellers(toys: readonly StorefrontToy[], stats: BestsellerStats = {}): RankedToy[] {
+  // Ratings and review counts are already the live, verified-purchase figures on each toy; the
+  // stats add units sold. A toy nobody has reviewed has no rating (it isn't given a made-up one).
+  const merged = toys.map((toy, index) => {
+    const reviews = toy.reviews;
+    const rating = toy.rating ? Number.parseFloat(toy.rating) || 0 : 0;
+    return { toy, index, unitsSold: stats[toy.id]?.unitsSold ?? 0, reviews, rating };
   });
 
   const maxSold = Math.max(0, ...merged.map((m) => m.unitsSold));
@@ -50,7 +49,7 @@ export function rankBestsellers(toys: readonly SampleToy[], stats: BestsellerSta
   );
 
   return merged
-    .map(({ toy, unitsSold, reviews, rating }) => {
+    .map(({ toy, index, unitsSold, reviews, rating }) => {
       const sales = active.sales ? Math.log1p(unitsSold) / Math.log1p(maxSold) : 0;
       const bayes = (RATING_PRIOR * RATING_PRIOR_WEIGHT + rating * reviews) / (RATING_PRIOR_WEIGHT + reviews);
       const ratingScore = Math.min(1, Math.max(0, (bayes - 1) / 4));
@@ -61,10 +60,12 @@ export function rankBestsellers(toys: readonly SampleToy[], stats: BestsellerSta
             (active.reviews ? WEIGHTS.reviews * reviewScore : 0)) /
           total
         : 0;
-      return { ...toy, rating: rating.toFixed(1), reviews, unitsSold, score };
+      return { toy: { ...toy, rating: reviews > 0 ? rating.toFixed(1) : null, reviews, unitsSold, score }, index };
     })
+    // Ties (nothing sold or reviewed yet) keep the shop's own order: newest first.
     .sort(
       (a, b) =>
-        b.score - a.score || b.unitsSold - a.unitsSold || b.reviews - a.reviews || a.name.localeCompare(b.name),
-    );
+        b.toy.score - a.toy.score || b.toy.unitsSold - a.toy.unitsSold || b.toy.reviews - a.toy.reviews || a.index - b.index,
+    )
+    .map(({ toy }) => toy);
 }

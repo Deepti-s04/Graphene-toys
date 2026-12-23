@@ -27,7 +27,7 @@ import { getAccountOverview } from "@/server/dal/account";
 // Account page (layout from the owner's Stitch design). Private data: the session is
 // checked here (proxy is not a security boundary, RFC §5.2) and nothing is cached (§11.1).
 
-export const metadata: Metadata = { title: "My account · Graphene Toys" };
+export const metadata: Metadata = { title: "My account · Graphene Toys", robots: { index: false, follow: false } };
 
 const PHONE_PLACEHOLDER_EMAIL = "@phone.graphenetoy.invalid";
 

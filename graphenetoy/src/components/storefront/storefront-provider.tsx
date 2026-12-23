@@ -5,15 +5,12 @@ import { createContext, use, useRef, useState, useSyncExternalStore, type ReactN
 
 import { bagItemForProduct } from "@/app/(store)/bag-actions";
 
-import {
-  SAMPLE_TOYS,
-  type AgeGroup,
-  type Category,
-  type SampleToy,
-} from "@/modules/catalog/sample-toys";
+import type { AgeGroup } from "@/modules/catalog/constants";
+import { toyFitsAgeGroup, type StorefrontToy } from "@/modules/catalog/storefront-types";
 
 import { getBagSnapshot, getServerBagSnapshot, subscribeBag, updateBag, type BagItem } from "./bag-store";
 import { FavouritesDrawer } from "./favourites-drawer";
+import { useStorefrontData } from "./storefront-data";
 import {
   getFavouriteItemsSnapshot,
   getServerFavouriteItemsSnapshot,
@@ -29,19 +26,20 @@ import {
 // lands with the cart module; prices and totals will then come from the server.
 
 export type AgeFilter = AgeGroup | "all";
-export type CategoryFilter = Category | "all";
+/** A category slug, or "all". */
+export type CategoryFilter = string;
 export type { BagItem };
 export type BagLine = { toy: BagItem; qty: number };
 
 type StorefrontContextValue = {
-  toys: SampleToy[];
+  toys: StorefrontToy[];
   age: AgeFilter;
   category: CategoryFilter;
   query: string;
   wishlistOnly: boolean;
   surpriseId: string | null;
   wishlist: ReadonlySet<string>;
-  /** Details of saved catalogue toys by product id (sample toys come from SAMPLE_TOYS). */
+  /** Details of saved toys by product id. */
   favouriteItems: ReadonlyMap<string, FavouriteItem>;
   favouritesOpen: boolean;
   openFavourites: () => void;
@@ -53,7 +51,7 @@ type StorefrontContextValue = {
   bagOpen: boolean;
   bagBump: number;
   toast: { id: number; message: string } | null;
-  filteredToys: SampleToy[];
+  filteredToys: StorefrontToy[];
   filterKey: string;
   filterByAge: (age: AgeFilter) => void;
   filterByCategory: (category: CategoryFilter) => void;
@@ -62,9 +60,9 @@ type StorefrontContextValue = {
   toggleWishlist: (id: string, item?: FavouriteItem) => void;
   resetFilters: () => void;
   pickSurpriseToy: () => void;
-  /** Adds a landing-page toy (sample id = catalogue slug) as its real catalogue variant. */
+  /** Adds a landing-page toy (its id is the catalogue slug) as its real catalogue variant. */
   addToBag: (id: string, options?: { quantity?: number; openBag?: boolean; silent?: boolean }) => Promise<boolean>;
-  /** Adds a catalogue item (keyed by variant id) that isn't one of the sample toys. */
+  /** Adds a catalogue item (keyed by variant id) that isn't a landing-page toy. */
   /** Adds `quantity` (default 1) of a catalogue item, keyed by variant id. */
   addItemToBag: (item: BagItem, options?: { openBag?: boolean; quantity?: number; silent?: boolean }) => void;
   /** Short message in the corner toast. */
@@ -90,7 +88,7 @@ function scrollToFeatured() {
 
 export function StorefrontProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const toys = SAMPLE_TOYS;
+  const { toys } = useStorefrontData();
   const [age, setAge] = useState<AgeFilter>("all");
   const [category, setCategory] = useState<CategoryFilter>("all");
   const [query, setQuery] = useState("");
@@ -111,8 +109,8 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
 
   const needle = query.trim().toLowerCase();
   const filteredToys = toys.filter((toy) => {
-    if (age !== "all" && toy.ageGroup !== age) return false;
-    if (category !== "all" && toy.category !== category) return false;
+    if (age !== "all" && !toyFitsAgeGroup(toy, age)) return false;
+    if (category !== "all" && toy.categorySlug !== category) return false;
     if (wishlistOnly && !wishlist.has(toy.id)) return false;
     if (
       needle &&
@@ -158,6 +156,7 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
 
   function pickSurpriseToy() {
     resetFilters();
+    if (toys.length === 0) return;
     const pick = toys[Math.floor(Math.random() * toys.length)];
     setSurpriseId(pick.id);
     showToast(`Surprise pick: ${pick.name}!`);
@@ -180,7 +179,7 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
     });
   }
 
-  // Sample toys share their id with a catalogue product slug. Adding one puts the real
+  // A landing-page toy's id is its catalogue product slug. Adding one puts the real
   // catalogue variant in the bag (live price, stock cap), so checkout can sell it.
   // `quantity` is capped by the item's maxQty (stock, MAX_LINE_QTY). Returns true when added.
   async function addToBag(

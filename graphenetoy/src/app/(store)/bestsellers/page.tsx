@@ -14,6 +14,7 @@ import { StorefrontProvider } from "@/components/storefront/storefront-provider"
 export const metadata: Metadata = {
   title: "Bestsellers · Graphene Toys",
   description: "The toys families keep coming back for, ranked by what sells most and what parents rate highest.",
+  alternates: { canonical: "/bestsellers" },
 };
 
 export default function BestsellersPage() {
