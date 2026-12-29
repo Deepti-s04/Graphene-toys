@@ -191,9 +191,9 @@ export async function requestPickup(input: PickupRequestInput): Promise<{ pickup
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS * 2),
     cache: "no-store",
   });
-  const body = (await response.json().catch(() => ({}))) as { pickup_id?: string | number; message?: string; error?: string; detail?: string };
+  const body = (await response.json().catch(() => ({}))) as { pickup_id?: string | number; message?: string; error?: string; detail?: string; pickup_location?: string };
   if (!response.ok) {
-    throw new DelhiveryError(`Delhivery didn't schedule the pickup: ${body.message ?? body.error ?? body.detail ?? response.status}`.slice(0, 300), response.status);
+    throw new DelhiveryError(`Delhivery didn't schedule the pickup: ${body.message ?? body.error ?? body.detail ?? body.pickup_location ?? response.status}`.slice(0, 300), response.status);
   }
   return { pickupId: body.pickup_id != null ? String(body.pickup_id) : null };
 }
