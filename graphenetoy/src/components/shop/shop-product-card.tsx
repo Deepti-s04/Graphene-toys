@@ -123,8 +123,10 @@ export function ShopProductCard({
         </header>
       </div>
 
-      <div className="flex flex-col gap-3 border-t border-outline-variant/40 pt-4">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      {/* One grid, two layouts. Phones: price on its own row, the two buttons side by side under it.
+          sm and up: price beside the small Add button, Buy on Amazon full width at the bottom. */}
+      <div className="grid grid-cols-2 items-center gap-2 border-t border-outline-variant/40 pt-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-3 sm:gap-y-2.5">
+        <div className="col-span-2 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 sm:col-span-1 sm:flex-col sm:items-start sm:gap-0">
           <span className="type-title-lg font-extrabold text-on-surface tabular-nums">
             {product.priceVaries && <span className="mr-1 type-label-sm text-on-surface-variant">From</span>}
             {formatInr(pricePaise)}
@@ -136,11 +138,8 @@ export function ShopProductCard({
             </span>
           )}
         </div>
-        {/* Price on its own row; the two buttons share the next row so nothing overlaps the price. */}
-        <div className="grid grid-cols-2 items-center gap-2 *:w-full! *:min-w-0">
-          <AddToCartButton product={product} openBag={openBagOnAdd} compact />
-          <BuyOnAmazon name={product.name} asin={product.amazonAsin} size="md" className="px-2 text-label-sm sm:text-label-lg" />
-        </div>
+        <AddToCartButton product={product} openBag={openBagOnAdd} compact />
+        <BuyOnAmazon name={product.name} asin={product.amazonAsin} size="sm" className="h-10 min-w-0 px-2 sm:col-span-2 sm:h-9 sm:px-3" />
       </div>
     </article>
   );
